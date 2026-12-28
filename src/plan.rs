@@ -1061,8 +1061,7 @@ const SHUT_IN: u16 = u16::MAX;
 /// The state of a factory's order to build while it waits for a clear yard (`BuildingBuild`).
 const MAKE_WAITS: u32 = 2;
 
-/// Looks for a factory whose yard what it made does not leave, and has it taken apart: by the unit itself where that can reclaim,
-/// or else by the nearest builder, which takes the unit apart. A constructor that is too wide for the way out of a factory
+/// Looks for a factory whose yard what it made does not leave, and has the factory taken apart. A constructor that is too wide for the way out of a factory
 /// kept the factory and itself idle for the rest of the match, and the player with them, as it was the builder nearest home.
 fn shut_in(player: Player, memory: &mut Memory, now: u32) {
     if SHUT_AFTER == 0 {
@@ -1087,14 +1086,19 @@ fn shut_in(player: Player, memory: &mut Memory, now: u32) {
         return;
     }
     memory.bar(factory.cell(), SHUT_IN as u32, 0);
-    if game::order_reclaim(unit, factory) {
+    // Another builder takes the factory apart: one that was sent to take the unit in the yard apart did not get at it in a
+    // minute, and the unit itself held an order to reclaim the factory for seven minutes and did nothing. It does so itself
+    // only with no other builder.
+    let others = || player.units().filter(move |u| *u != unit && !u.unfinished() && is_constructor(u.def()) && !sea::afloat(u.def()));
+    // One that is at it is left to it.
+    if others().any(|u| u.order().is_some_and(|o| o.kind() == game::ORDER_RECLAIM && o.target() == Some(factory))) {
         return;
     }
-    let crew = player.units().filter(|u| *u != unit && !u.unfinished() && is_constructor(u.def()) && !u.def().is_commander() && !sea::afloat(u.def()));
-    let commander = player.units().find(|u| u.def().is_commander() && !u.unfinished());
-    if let Some(builder) = crew.min_by_key(|u| distance(u.cell(), unit.cell())).or(commander) {
-        game::order_reclaim(builder, unit);
-    }
+    // A constructor, and the commander only with none.
+    match others().min_by_key(|u| (u.def().is_commander(), distance(u.cell(), unit.cell()))) {
+        Some(builder) => game::order_reclaim(builder, factory),
+        None => game::order_reclaim(unit, factory),
+    };
 }
 
 /// The clear cells kept between two buildings: room for units to pass.
