@@ -131,7 +131,8 @@ pub fn look(player: Player, memory: &mut Memory, buildings: u32, recalled: Optio
 /// Whether the commander, whose job is to guard, leaves a want to the constructors: what is not built at the base.
 pub fn refuses(builder: Unit, want: Want, memory: &super::Memory) -> bool {
     let away = matches!(want, Want::Post | Want::Storage | Want::OtherTower) || (want == Want::Maker && !memory.barren);
-    away && homebound(builder)
+    // Room: on the water it is the only builder until there is a construction ship.
+    away && homebound(builder) && !(want == Want::Maker && sea::needs_commander())
 }
 
 /// Whether the commander leaves an extractor's site to a constructor: one far from the base that a constructor can get

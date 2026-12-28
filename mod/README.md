@@ -14,6 +14,9 @@ A computer player with a personality. Whatever side he plays, he is dark purple,
 - **He raids.** After the first minutes a small party goes for whatever nobody guards.
 - **He scouts.** He knows only what his units and radar have seen, at every level.
 - **He goes up to the second tier** once his base is defended.
+- **He makes do with the land he has.** When it is full he builds closer together, clears trees, and puts tidal generators, metal makers
+  and shipyards on the water. Where there are few deposits he makes metal from energy, early and with up to 16 metal makers. Guns that
+  reach far answer ships off his coast.
 
 ## His tricks
 
@@ -43,6 +46,12 @@ and nothing twice in a match. He never sees what you write to your allies, to yo
 
 This needs btm 0.5.4 or later, in which mods can write in the chat ([ozgb/btm#520](https://github.com/ozgb/btm/pull/520)).
 In an older one he plays the same and keeps quiet. His lines aren't in a replay, as the chat isn't.
+
+### Answers of his own
+
+With a btm that lets mods ask a language model, he can make up his answers to what people write to him. It is off unless the host turns it on, in the host's btm
+settings (`llm` and `llm_key`): only the host's computer asks, with the host's key, and everyone reads the answer. What people write to him then goes to that service.
+Without it, or when no answer comes, he uses the lines he has.
 
 ## Levels
 

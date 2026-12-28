@@ -978,6 +978,15 @@ impl Def {
     /// Whether the type can be built with its footprint's first cell at `at`, and the metal under the footprint if so:
     /// the build test of `specs/map.md`, with no player and the type id 0.
     pub fn site_metal(self, at: Cell) -> Option<u32> {
+        self.site_test(at, false)
+    }
+
+    /// Whether it could be built there with the trees on the ground taken away.
+    pub fn site_cleared(self, at: Cell) -> bool {
+        self.site_test(at, true).is_some()
+    }
+
+    fn site_test(self, at: Cell, cleared: bool) -> Option<u32> {
         let (size, foot) = (map_size(), self.footprint());
         let yard = address(r32(self.0 + L::UnitDef::yardmap));
         if yard == 0 || at.x < 1 || at.y < 1 || at.x + foot.x >= size.x || at.y + foot.y >= size.y {
@@ -994,7 +1003,7 @@ impl Def {
             if marks & 0x01 != 0 && r8(cell + L::Cell::flags) & 2 != 0 || marks & 0x06 != 0 && ru16(cell + L::Cell::unit) != 0 {
                 return None;
             }
-            if marks & 0x20 != 0 && feature_blocks(cell) || marks & 0x40 != 0 && feature_marks(cell) & FEATURE_INDESTRUCTIBLE != 0 {
+            if marks & 0x20 != 0 && feature_blocks(cell) && !(cleared && is_tree(cell)) || marks & 0x40 != 0 && feature_marks(cell) & FEATURE_INDESTRUCTIBLE != 0 {
                 return None;
             }
             if marks & 0x80 != 0 {
@@ -1020,8 +1029,27 @@ impl Def {
     }
 }
 
+/// Whether what stands on a cell is a tree that blocks the ground and that a builder can take away: it holds energy, which a
+/// wreck, a rock and a dragon's tooth do not.
+fn is_tree(cell: u32) -> bool {
+    let (word, _) = feature_word(cell);
+    let marks = feature_marks(cell);
+    marks & FEATURE_BLOCKING != 0 && marks & FEATURE_RECLAIMABLE != 0 && marks & FEATURE_INDESTRUCTIBLE == 0 && {
+        let energy = r32(address(r32(game() + L::Game::features)) + L::Feature::SIZE * word + L::Feature::energy);
+        f32::from_bits(energy) > 0.0
+    }
+}
+
+/// The same of a cell of the map.
+pub fn tree(at: Cell) -> bool {
+    let size = map_size();
+    at.x >= 0 && at.y >= 0 && at.x < size.x && at.y < size.y && is_tree(cell_at(at.x, at.y))
+}
+
 const FEATURE_VENT: u32 = 0x20;
 const FEATURE_BLOCKING: u32 = 0x40;
+/// It can be reclaimed, and so raised.
+const FEATURE_RECLAIMABLE: u32 = 0x80;
 const FEATURE_INDESTRUCTIBLE: u32 = 0x200;
 
 /// The feature word of a cell, or of the cell its feature is counted from, and whether it was that one's.
@@ -1149,6 +1177,8 @@ enum To {
     Help,
     /// To reclaim a unit (12): on its way to the unit at 0 and 1, as an order to build is.
     Reclaim,
+    /// To reclaim a feature (12).
+    Clear,
     /// To build on a place (14).
     Build,
     /// To guard a unit (7): a builder that guards a factory helps it build.
@@ -1198,6 +1228,7 @@ impl Unit {
                 if t.unfinished() { pick(51, ORDER_HELP) } else { pick(61, 35) }
             }
             (To::Reclaim, Some(_)) if flags2 & 0x400 != 0 => pick(59, ORDER_RECLAIM),
+            (To::Clear, _) if !stands && !def.flies() && flags2 & 0x400 != 0 => ORDER_CLEAR,
             (To::Build, _) if !stands && r32(def.0 + L::UnitDef::ids) != 0 => pick(54, ORDER_BUILD),
             (To::Guard, Some(t)) if flags2 & 0x20 != 0 && self.friendly(t) => pick(ORDER_AIR_GUARD, ORDER_GUARD),
             (To::Load, Some(t)) if def.lifts(t.def()) && self.cargo().is_none() && !t.unfinished() => ORDER_LOAD,
@@ -1329,6 +1360,12 @@ pub fn order_reclaim(builder: Unit, target: Unit) -> bool {
     order(builder, To::Reclaim, Some(target), None, [0; 2])
 }
 
+/// Orders a builder to take away the tree on a cell, in place of what it was doing. Whether it can.
+pub fn order_clear(builder: Unit, at: Cell) -> bool {
+    let pos = [(2 * at.x + 1).wrapping_shl(19), 0, (2 * at.y + 1).wrapping_shl(19)];
+    order(builder, To::Clear, None, Some(pos), [0; 2])
+}
+
 /// Orders a mobile builder to build one of a type with its footprint's first cell at `at`, in place of what it was doing.
 pub fn order_build(builder: Unit, kind: u32, at: Cell) {
     let foot = Def::of_kind(kind).footprint();
@@ -1405,6 +1442,8 @@ impl MetalRow {
     }
 }
 
+/// The kind of the order to reclaim a feature (`Reclaim`).
+const ORDER_CLEAR: u32 = 32;
 /// The kind of the order to reclaim a unit (`ReclaimUnit`).
 pub const ORDER_RECLAIM: u32 = 33;
 
@@ -1612,8 +1651,6 @@ const DEF_RAISES: u32 = 0x800;
 const DEF_NO_CARGO: u32 = 0x8_0000;
 /// The mark of a type's `flags1`: it blows itself up where it is sent (`kamikaze`).
 const DEF_KAMIKAZE: u32 = 0x1000_0000;
-/// The mark of a feature that can be reclaimed, and so raised.
-const FEATURE_RECLAIMABLE: u32 = 0x80;
 
 /// What Dan's wiles (`wiles.rs`) read of a type.
 impl Def {
