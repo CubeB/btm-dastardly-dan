@@ -1,7 +1,7 @@
 #![no_std]
 // What only `mod-0.5` uses is left out of the other edition's module.
 #![cfg_attr(not(feature = "settings"), allow(dead_code))]
-//! Darstedly Dan, from `ai_plus`: a computer player for btm, as a mod. The module looks at the game's records and sends the orders
+//! Dastardly Dan, from `ai_plus`: a computer player for btm, as a mod. The module looks at the game's records and sends the orders
 //! and builds it wants, in one of two ways (btm's `specs/hooks.md`), by the hooks that the edition's `mod.json` asks for:
 //!
 //! - `mod`: in `ComputerTurn`, which btm raises for the players that the match gives to one of the mod's `computers`, and for no

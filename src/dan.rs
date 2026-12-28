@@ -1,4 +1,4 @@
-//! Darstedly Dan: a second personality of the same computer player, for the players that the match gives him, or that the setting
+//! Dastardly Dan: a second personality of the same computer player, for the players that the match gives him, or that the setting
 //! `dan` names in a btm that has no such thing (`mod-0.5`).
 //!
 //! Dan turtles. He raids nobody, builds more gun towers than the others and builds them sooner, keeps more of his army at

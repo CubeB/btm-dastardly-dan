@@ -1,4 +1,4 @@
--- Darstedly Dan is dark purple, whatever colour his place in the match has: for everyone who looks at him.
+-- Dastardly Dan is dark purple, whatever colour his place in the match has: for everyone who looks at him.
 
 local PLACE = 184320 - 64     -- where hats.lua writes who he is
 local KNOWN = 1 << 31

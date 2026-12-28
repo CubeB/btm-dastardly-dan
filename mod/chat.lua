@@ -11,7 +11,7 @@ local LATE = 3 * TICKS        -- a line older than this, as in a loaded game, is
 local REPLIES = {}
 
 -- What is about him, whatever else is in the line; and what he answers also without his name, when it is all that was written.
-local HIM = {"dan", "darstedly", "hat"}
+local HIM = {"dan", "dastardly", "hat"}
 local SHORT = 4               -- the most words of such a line
 
 -- The kinds of answers, the first that fits. A line fits one that has any of its words.
