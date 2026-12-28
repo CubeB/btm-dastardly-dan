@@ -1,5 +1,6 @@
 -- Dan in the chat, on this player's screen: the lines that talk.lua picks, and his answers to what people write to everyone. Every
--- player's computer runs this with the same store and the same chat, so everyone reads the same.
+-- player's computer runs this with the same store and the same chat, so everyone reads the same, but for what a colour is called: that
+-- goes by what this screen shows.
 if not Client.message then return end   -- a btm in which mods can't write in the chat
 
 local TICKS = 30
@@ -8,7 +9,57 @@ local PAUSE = 2 * TICKS       -- he thinks for this long before he answers
 local LATE = 3 * TICKS        -- a line older than this, as in a loaded game, isn't shown
 
 -- What he answers, by what somebody writes to him.
-local REPLIES = {}
+local REPLIES = {
+  greeting = {
+    "Hello. Nice base. Shame about it.",
+    "Evening. Don't get up, this won't take long.",
+    "Good luck. One of us will need it.",
+  },
+  gg = {
+    "Good game? I'm not finished with it yet.",
+    "Speak for yourself. I'm having a great game.",
+  },
+  insult = {
+    "Harsh. The hat heard that.",
+    "I've been called worse by better.",
+    "Say that again, but with an army.",
+  },
+  threat = {
+    "Please do. The towers need the exercise.",
+    "Bring a map. People get lost in the towers.",
+    "Lovely. Shall I leave the light on?",
+  },
+  peace = {
+    "Peace? In this hat?",
+    "I'd love a truce. Straight after this.",
+  },
+  turtle = {
+    "I'm not hiding. I'm marinating.",
+    "It isn't camping if you own the place.",
+  },
+  praise = {
+    "Flattery noted. Attack unchanged.",
+    "I know. But do go on.",
+  },
+  hat = {
+    "Eyes off the hat.",
+    "It's vintage. So are your tactics.",
+    "You couldn't pull it off.",
+  },
+  question = {
+    "Ask the hat. It does the thinking.",
+    "I could tell you, but then I'd have to flatten you.",
+    "Yes. No. Look behind you.",
+  },
+  bye = {
+    "Leaving already? You haven't met the good guns.",
+  },
+  called = {
+    "You called?",
+    "I'm busy winning. Make it quick.",
+    "Noted, and ignored.",
+  },
+}
 
 -- What is about him, whatever else is in the line; and what he answers also without his name, when it is all that was written.
 local HIM = {"dan", "dastardly", "hat"}
@@ -30,6 +81,26 @@ local ALONE = {gg = true, greeting = true}   -- the kinds he answers without his
 
 -- Where talk.lua keeps what is said (`TALK` and `HEAD` there).
 local TALK, HEAD = 184320, "<I4I4BBBs1"
+
+-- What colours are called: the game's ten, and more that a player can have in their place. No name is longer than the lines have room for.
+local COLOURS = {
+  {"Blue", 23, 71, 231}, {"Red", 211, 43, 0}, {"White", 255, 255, 255}, {"Green", 27, 159, 19}, {"Dark Blue", 7, 31, 123},
+  {"Purple", 155, 119, 191}, {"Yellow", 255, 255, 0}, {"Black", 0, 0, 0}, {"Light Blue", 131, 183, 207}, {"Tan", 171, 171, 131},
+  {"Purple", 74, 20, 112}, {"Purple", 150, 40, 220}, {"Orange", 255, 128, 0}, {"Pink", 255, 110, 190}, {"Brown", 115, 65, 20},
+  {"Grey", 128, 128, 128}, {"Dark Red", 110, 0, 0}, {"Dark Green", 0, 80, 15}, {"Lime", 170, 255, 40}, {"Turquoise", 0, 205, 195},
+}
+
+-- What a computer player is called: the colour it is shown in here.
+local function colour(player)
+  local r, g, b = Draw.rgb(Draw.color(tonumber(player)))
+  local best, least
+  for _, c in ipairs(COLOURS) do
+    local x, y, z = 255 * r - c[2], 255 * g - c[3], 255 * b - c[4]
+    local far = 2 * x * x + 4 * y * y + 3 * z * z   -- the eye tells greens apart best, and reds least
+    if not least or far < least then best, least = c[1], far end
+  end
+  return best
+end
 
 local seen, spoke             -- the last line shown, and the tick of the last line or answer
 local waiting                 -- an answer: `due`, `player`, `text`
@@ -72,7 +143,7 @@ Client.on("frame", function()
     seen = count
     if count > 0 and tick - at <= LATE and not waiting and (not spoke or tick - spoke >= MINUTE) then
       spoke = tick
-      Client.message("<Dan> " .. text, player)
+      Client.message("<Dan> " .. text:gsub("\1(%d)", colour), player)
     end
   end
   if waiting and tick >= waiting.due then

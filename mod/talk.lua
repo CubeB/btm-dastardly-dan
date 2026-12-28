@@ -8,7 +8,102 @@ local TICKS = 30              -- ticks in a second at normal speed
 local MINUTE = 60 * TICKS
 
 -- The lines, by what happens. NAME is the player he means, and OTHER the one he meant before.
-local LINES = {}
+local LINES = {
+  start = {
+    "Good evening. I'll be your villain today.",
+    "I've brought a hat. You've brought hope. Let's compare.",
+    "Take your time. I'm just building what beats you.",
+    "Rules? I skimmed them.",
+  },
+  twins = {
+    "Two of us? One of us is wearing it wrong.",
+  },
+  target = {
+    "Congratulations on first place, NAME. I'll take it.",
+    "Nothing personal, NAME. You're just in my chair.",
+    "Enjoy the view from the top, NAME. Mind the edge.",
+    "I'd wish you luck, NAME, but I've seen your base.",
+  },
+  another = {
+    "OTHER had potential. NAME has my attention.",
+  },
+  army = {
+    "Put the kettle on, NAME. I'm bringing friends.",
+    "Don't get up, NAME. We'll let ourselves in.",
+    "I took the quiet road, NAME. Were you watching it?",
+  },
+  razed = {
+    "That looked expensive.",
+    "Were you still using that?",
+    "Good news, NAME: your base is open plan now.",
+    "Don't worry, NAME. You can keep the crater.",
+  },
+  hat = {
+    "You've upset the hat.",
+    "Careful. The hat bites.",
+    "I'd raise my hat to you, but it's busy.",
+  },
+  hatkill = {
+    "Killed by a hat. Put that on the headstone.",
+    "Beaten by headwear. I'd keep that quiet.",
+  },
+  hattrick = {
+    "That's what I call a hat trick.",
+  },
+  down = {
+    "You'll pay for that. It was dry-clean only.",
+    "Cruel. It had its whole head ahead of it.",
+    "That hat was one of a kind. I have eleven more.",
+  },
+  newhat = {
+    "New hat. Same genius.",
+  },
+  failed = {
+    "Was that the attack, or the rehearsal?",
+    "Thank you for visiting the towers. Do leave a wreck.",
+    "You came all this way to be scrap. I'm touched.",
+    "The towers get so few visitors. Send more.",
+  },
+  losses = {
+    "All part of the plan. Not a good part.",
+    "I was only lending you those.",
+    "Fine. That one's yours. Frame it.",
+  },
+  tier2 = {
+    "The good factory is open. You'll hate the catalogue.",
+    "That was the small stuff. I've been saving up.",
+  },
+  knock = {
+    "Goodbye, NAME. I'll look after your metal.",
+    "One fewer for dinner.",
+  },
+  gone = {
+    "I was going to do that. More slowly.",
+    "NAME is gone. Let's all say it was me.",
+  },
+  leads = {
+    "I appear to be winning. Do try to look surprised.",
+    "Lovely view from up here. Can't see any of you in it.",
+  },
+  idle = {
+    "Quiet, isn't it? Are you plotting, or did you leave?",
+    "Is anyone attacking today? The towers are bored.",
+    "Somebody do something. The hat's falling asleep.",
+  },
+  hurt = {
+    "A scratch. A deep, smoking scratch.",
+    "I'd like a word with whoever aimed that.",
+  },
+  lose = {
+    "Tell them I was ahead when it happened.",
+    "Well played. I hated every minute.",
+    "Avenge the hat.",
+  },
+  win = {
+    "Thank you for coming. Mind the wreckage on your way out.",
+    "And that is why one wears a hat.",
+  },
+}
 
 -- The kinds of lines, in the order they are kept in, and how long each waits after one of its own.
 local KINDS = {
@@ -109,12 +204,12 @@ do
   assert(at <= 129, "too many lines")
 end
 
--- What he calls a player: a person by the name they play under. The game calls each computer player by its side alone, so of those
--- he says which one it is, by its place in the match.
+-- What he calls a player: a person by the name they play under. A computer player goes by its colour: chat.lua puts that in the place of
+-- this mark, as a player's screen can show it in a colour of its own.
 local function called(player)
   if not player then return end
   local name = Read.player(player, "name")
-  if Read.player(player, "controller") == 2 and (not name or name == "Arm" or name == "Core") then return "Computer " .. player + 1 end
+  if Read.player(player, "controller") == 2 or not name or name == "" or name == "Arm" or name == "Core" then return "\1" .. player end
   return name
 end
 
