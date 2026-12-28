@@ -41,7 +41,7 @@ faster as a Light Laser Tower of its rank does. A new hat starts again with none
 He talks in the chat, and answers when you write his name, or a short "hi" or "gg", to everyone. He says one thing a minute at the most,
 and nothing twice in a match. He never sees what you write to your allies, to your enemies or to one player.
 
-This needs a btm in which mods can write in the chat ([ozgb/btm#520](https://github.com/ozgb/btm/pull/520)), which is newer than 0.5.3.
+This needs btm 0.5.4 or later, in which mods can write in the chat ([ozgb/btm#520](https://github.com/ozgb/btm/pull/520)).
 In an older one he plays the same and keeps quiet. His lines aren't in a replay, as the chat isn't.
 
 ## Levels
@@ -59,9 +59,9 @@ decoy commanders.
 
 ## Needs
 
-A btm in which a mod can name the players of its AI (the key `player` in `computers`), which is newer than 0.5.3, and a btm-lobby that
-reads that key. For btm 0.5.3 there is Dastardly Dan 2.2, and for btm 0.4.0 to 0.5.2 1.0.1, in the folder `mod-0.5` of the source. In a
-multiplayer match everyone needs the mod.
+btm 0.5.4 or later, in which a mod can name the players of its AI (the key `player` in `computers`), and btm-lobby 0.4.5 or later,
+which reads that key. For btm 0.5.3 there is Dastardly Dan 2.2, and for btm 0.4.0 to 0.5.2 1.0.1, in the folder `mod-0.5` of the source.
+In a multiplayer match everyone needs the mod.
 
 It can be in one match with AI Plus 2.0 or later, each playing its own computer players. Don't load it beside AI Plus 1.6 or older,
 which plays for every computer player, his too.
