@@ -1,4 +1,4 @@
-# Darstedly Dan
+# Dastardly Dan
 
 A computer player with a personality for [btm](https://github.com/ozgb/btm), as a mod: dark purple, a crooked top hat on his commander, a
 turtle that goes up to the second tier behind his towers and only ever goes for whoever is doing best. What it does in play is in
@@ -8,8 +8,8 @@ There are two editions, built from the same source:
 
 | Folder | Version | For | Who he plays |
 | --- | --- | --- | --- |
-| `mod-0.5` | 1.0 | btm 0.4.0 to 0.5.2 | the computer player that the setting `dan` names; AI Plus, which is in the mod, plays the others |
-| `mod` | 2.0 | a btm with [ozgb/btm#517](https://github.com/ozgb/btm/pull/517), in no release yet | those that the match gives him; it goes with AI Plus 2.0 in one match |
+| `mod-0.5` | 1.0.1 | btm 0.4.0 to 0.5.2 | the computer player that the setting `dan` names; AI Plus, which is in the mod, plays the others |
+| `mod` | 2.0.1 | a btm with [ozgb/btm#517](https://github.com/ozgb/btm/pull/517), in no release yet | those that the match gives him; it goes with AI Plus 2.0 in one match |
 
 He is a second personality of [AI Plus](https://github.com/CubeB/btm-ai), and this repository starts from it, at its commit a0cdfed: how
 that plays, how it is built and how it is measured is in [AI-PLUS.md](AI-PLUS.md).

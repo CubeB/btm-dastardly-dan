@@ -1,4 +1,4 @@
-# Darstedly Dan
+# Dastardly Dan
 
 A computer player with a personality. Whatever side he plays, he is dark purple, and his commander wears a crooked top hat.
 
@@ -26,7 +26,7 @@ faster as a Light Laser Tower of its rank does. A new hat starts again with none
 
 ## Levels
 
-Choose Darstedly Dan for a computer player, beside the game's own and those of other mods: Hard, Fair, Normal or Easy.
+Choose Dastardly Dan for a computer player, beside the game's own and those of other mods: Hard, Fair, Normal or Easy.
 
 | Level | What he does |
 | --- | --- |
@@ -39,9 +39,9 @@ He gets no extra metal, energy or units at any level.
 ## Needs
 
 A btm in which a mod can bring computer players to choose from (its key `computers`), which is newer than 0.5.2. For btm 0.4.0 to
-0.5.2 there is Darstedly Dan 1.0, in the folder `mod-0.5` of the source. In a multiplayer match everyone needs the mod.
+0.5.2 there is Dastardly Dan 1.0.1, in the folder `mod-0.5` of the source. In a multiplayer match everyone needs the mod.
 
 It can be in one match with AI Plus 2.0 or later, each playing its own computer players. Don't load it beside AI Plus 1.6 or older,
 which plays for every computer player, his too.
 
-Source: https://github.com/CubeB/btm-darstedly-dan
+Source: https://github.com/CubeB/btm-dastardly-dan

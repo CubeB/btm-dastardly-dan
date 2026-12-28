@@ -33,7 +33,7 @@ for _, w in ipairs(WEARERS) do
   end
 end
 
--- Who is Darstedly Dan: the players that the match gave him. Where btm has no such thing (the edition for btm 0.4 and 0.5), the
+-- Who is Dastardly Dan: the players that the match gave him. Where btm has no such thing (the edition for btm 0.4 and 0.5), the
 -- setting `dan` says which of the computer players he plays: the first of them, all of them, or the one of a number.
 -- The answer lies in the end of the mod's store, behind what the AI keeps there, for this mod's other parts (src/keep.rs and
 -- colour.lua): a bit for each player, with bit 31 once it is settled.

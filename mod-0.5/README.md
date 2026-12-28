@@ -1,4 +1,4 @@
-# Darstedly Dan
+# Dastardly Dan
 
 A computer player with a personality. Whatever side he plays, he is dark purple, and his commander wears a crooked top hat.
 
@@ -40,4 +40,4 @@ btm 0.4.0 to 0.5.2. In a multiplayer match everyone needs the mod.
 
 Don't load AI Plus beside it. AI Plus is in this mod already, and two of them would both give orders to the same units.
 
-Source: https://github.com/CubeB/btm-darstedly-dan
+Source: https://github.com/CubeB/btm-dastardly-dan
