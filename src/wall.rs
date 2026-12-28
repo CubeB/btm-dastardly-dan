@@ -26,12 +26,21 @@ const REBUILT: i32 = 2 * PITCH + 1;
 /// the loss: it would go up under the fire that the last one fell to.
 const REBUILD_WAIT: u32 = 3600;
 /// The dragon's teeth of a row (0: none are built).
-pub(super) const TEETH: i32 = knob!("TEETH", 5) as i32;
-/// The cells from a tower's middle to its row, and the open cells between two teeth, for units to pass.
-const TEETH_OUT: i32 = knob!("TEETH_OUT", 4) as i32;
-const TEETH_GAP: i32 = knob!("TEETH_GAP", 2) as i32;
-/// No tooth has its middle this near the way from home to `World::front`, in cells.
-const TEETH_WAY: i32 = 3;
+pub(super) const TEETH: i32 = knob!("TEETH", 7) as i32;
+/// The open cells between a gun tower and its row, and between two teeth. In 480 duels of a tower against three to six units
+/// (`duel` in the AI Plus repository) the closed row right at the tower did best by far: a light laser tower stood in 12 of 24 with it, in 3 without
+/// one, in 5 with the five open teeth four cells out that these rows were at first, and in 9 with a second tower in its place.
+const TEETH_OUT: i32 = knob!("TEETH_OUT", 0) as i32;
+const TEETH_GAP: i32 = knob!("TEETH_GAP", 0) as i32;
+/// The open cells between a tooth and any other building, for units to pass.
+const TEETH_CLEAR: i32 = knob!("TEETH_CLEAR", 2) as i32;
+/// Whether every gun tower gets a row, and not only one that stands where one was lost, while the stores of metal and energy
+/// are filled to these shares: a tooth costs little metal, but 250 to 300 energy.
+const TEETH_ALL: bool = knob!("TEETH_ALL", 1) != 0.0;
+const TEETH_METAL: f32 = knob!("TEETH_METAL", 0.2);
+const TEETH_ENERGY: f32 = knob!("TEETH_ENERGY", 0.4);
+/// That row comes before what else there is to build while the player has this many constructors (after it they never got to it).
+pub const TEETH_BUILDERS: u32 = knob!("TEETH_BUILDERS", 3) as u32;
 
 /// A tooth: a building on land that turns into a map feature, has no weapon, and builds and makes nothing.
 pub fn is_tooth(def: Def) -> bool {
@@ -179,15 +188,7 @@ fn over(a: i32, b: i32) -> i32 {
     a.checked_div(b).unwrap_or(0)
 }
 
-/// Whether a cell is on the way from home to `World::front`, or on from there as far again: a row stands beyond it.
-fn on_way(at: Cell, world: &World) -> bool {
-    let (dx, dy) = (world.front.x - world.home.x, world.front.y - world.home.y);
-    let square = (dx * dx + dy * dy).max(1);
-    let along = ((at.x - world.home.x) * dx + (at.y - world.home.y) * dy).max(0).min(2 * square);
-    distance(at, Cell { x: world.home.x + over(dx * along, square), y: world.home.y + over(dy * along, square) }) <= TEETH_WAY
-}
-
-/// Whether ground is within `TEETH_GAP` of a building or a factory's apron, or is kept or held for an order to build.
+/// Whether ground is within `TEETH_CLEAR` of a building or a factory's apron (but right at a gun tower), or is kept or held for an order to build.
 fn spoken_for(at: Cell, size: Cell, player: Player, memory: &super::super::Memory, now: u32) -> bool {
     let over = |(first, other): (Cell, Cell)| at.x < first.x + other.x && first.x < at.x + size.x && at.y < first.y + other.y && first.y < at.y + size.y;
     let building = |u: Unit| {
@@ -196,7 +197,8 @@ fn spoken_for(at: Cell, size: Cell, player: Player, memory: &super::super::Memor
             return false;
         }
         let (first, size) = claim(Cell { x: u.cell().x - foot.x / 2, y: u.cell().y - foot.y / 2 }, def);
-        over((Cell { x: first.x - TEETH_GAP, y: first.y - TEETH_GAP }, Cell { x: size.x + 2 * TEETH_GAP, y: size.y + 2 * TEETH_GAP }))
+        let clear = if is_gun(def) { 0 } else { TEETH_CLEAR };
+        over((Cell { x: first.x - clear, y: first.y - clear }, Cell { x: size.x + 2 * clear, y: size.y + 2 * clear }))
     };
     // An ally's factory needs its way out too.
     let allied = |p: &Player| p.slot() != player.slot() && p.live() && player.allied_with(p.slot());
@@ -215,9 +217,32 @@ fn open_ground(def: Def, at: Cell) -> Option<u32> {
     clear.then_some(metal)
 }
 
-/// Orders a constructor to build the next dragon's tooth in front of a gun tower that stands where one was lost, on
-/// the side the raid came from. One tooth is on order at a time.
-pub fn teeth(builder: Unit, player: Player, memory: &mut super::super::Memory, world: &World, now: u32) -> bool {
+/// The next free place of the row in front of a tower, towards `from`: the first cell of the tooth that goes there. None where
+/// the row stands, or where it would shut a way: past one of its ends at the least the ground is open.
+fn next_place(def: Def, tower: Unit, from: Cell, fits: impl Fn(Cell) -> bool) -> Option<Cell> {
+    let (at, foot) = (tower.cell(), def.footprint());
+    let (dx, dy) = (from.x - at.x, from.y - at.y);
+    let far = dx.abs().max(dy.abs()).max(1);
+    let out = (tower.def().footprint().x + 1 + foot.x) / 2 + TEETH_OUT;
+    let middle = Cell { x: at.x + over(dx * out, far), y: at.y + over(dy * out, far) };
+    let step = foot.x.max(foot.y) + TEETH_GAP;
+    // The places of the row from its middle outwards, to one side and the other in turn: the first cell of each.
+    let place = |i: i32| {
+        let k = if i % 2 == 1 { (i + 1) / 2 } else { -(i / 2) };
+        Cell { x: middle.x - over(dy * k * step, far) - foot.x / 2, y: middle.y + over(dx * k * step, far) - foot.y / 2 }
+    };
+    if open_ground(def, place(TEETH)).is_none() && open_ground(def, place(TEETH + 1)).is_none() {
+        return None;
+    }
+    // A place with far more metal than the others is a deposit, which a tooth would take from an extractor.
+    let plain = (0..TEETH).filter_map(|i| open_ground(def, place(i))).min()?;
+    (0..TEETH).map(place).find(|&first| open_ground(def, first).is_some_and(|metal| metal <= 2 * plain) && fits(first))
+}
+
+/// Orders a constructor to build the next dragon's tooth in front of a gun tower: one that stands where one was lost, on the
+/// side the raid came from, or with `all` any near the builder that has no whole row, on the side of the nearest enemy, while
+/// the stores have it to spare. One tooth is on order at a time.
+pub fn teeth(builder: Unit, player: Player, memory: &mut super::super::Memory, world: &World, all: bool, now: u32) -> bool {
     if TEETH <= 0 || builder.def().is_commander() {
         return false;
     }
@@ -229,10 +254,19 @@ pub fn teeth(builder: Unit, player: Player, memory: &mut super::super::Memory, w
     }
     let (def, slot) = (Def::of_kind(kind), player.slot());
     let foot = def.footprint();
+    let centre = |first: Cell| Cell { x: first.x + foot.x / 2, y: first.y + foot.y / 2 };
+    let next = |tower: Unit, from: Cell| {
+        // With no enemy known the row goes to the front, and not between the tower and the base.
+        let from = if from == world.home { world.front } else { from };
+        next_place(def, tower, from, |first| {
+            !spoken_for(first, foot, player, memory, now) && !memory.barred(centre(first), builder.kind()) && !vent::spoils(def, first, memory) && terrain::joined(builder.cell(), centre(first))
+        })
+    };
+    let stands = |u: &Unit| !u.unfinished() && is_gun(u.def());
+    let mut place = None;
     for raid in raids(slot).filter(|r| r.towers > 0) {
         // One row for a place that was raided: at the tower nearest to it.
-        let stands = |u: &Unit| !u.unfinished() && is_gun(u.def()) && distance(u.cell(), raid.at) <= COVER;
-        let Some(tower) = player.units().filter(stands).min_by_key(|u| distance(u.cell(), raid.at)) else { continue };
+        let Some(tower) = player.units().filter(stands).filter(|u| distance(u.cell(), raid.at) <= COVER).min_by_key(|u| distance(u.cell(), raid.at)) else { continue };
         let at = tower.cell();
         let walk = distance(builder.cell(), at);
         let near = walk <= POST_NEAR || (walk <= POST_WALK && !left_to_nearer(builder, at, player, 1));
@@ -240,41 +274,22 @@ pub fn teeth(builder: Unit, player: Player, memory: &mut super::super::Memory, w
             continue;
         }
         let known = (raid.from.x != raid.at.x || raid.from.y != raid.at.y) && distance(raid.from, at) > 2;
-        let from = if known { raid.from } else { enemy_base(slot, world) };
-        // With no enemy known the row goes to the front, and not between the tower and the base.
-        let from = if from == world.home { world.front } else { from };
-        let (dx, dy) = (from.x - at.x, from.y - at.y);
-        let far = dx.abs().max(dy.abs()).max(1);
-        // Far enough that the tooth is `TEETH_GAP` clear of the tower.
-        let out = TEETH_OUT.max((tower.def().footprint().x + 1 + foot.x) / 2 + TEETH_GAP);
-        let middle = Cell { x: at.x + dx * out / far, y: at.y + dy * out / far };
-        let step = foot.x.max(foot.y) + TEETH_GAP;
-        // The places of the row from its middle outwards, to one side and the other in turn: the first cell of each.
-        let place = |i: i32| {
-            let k = if i % 2 == 1 { (i + 1) / 2 } else { -(i / 2) };
-            Cell { x: middle.x - over(dy * k * step, far) - foot.x / 2, y: middle.y + over(dx * k * step, far) - foot.y / 2 }
-        };
-        // A place with far more metal than the others is a deposit, which a tooth would take from an extractor.
-        let plain = (0..TEETH).filter_map(|i| open_ground(def, place(i))).min().unwrap_or(0);
-        for i in 0..TEETH {
-            let first = place(i);
-            let centre = Cell { x: first.x + foot.x / 2, y: first.y + foot.y / 2 };
-            if open_ground(def, first).is_none_or(|metal| metal > 2 * plain)
-                || on_way(centre, world)
-                || spoken_for(first, foot, player, memory, now)
-                || memory.barred(centre, builder.kind())
-                || vent::spoils(def, first, memory)
-                || !terrain::joined(builder.cell(), centre)
-            {
-                continue;
-            }
-            game::order_build(builder, kind, first);
-            memory.remember(first, foot, Want::OtherTower, now, centre, builder);
-            if audit::ON {
-                audit::ordered(builder, Want::Post, centre, 0);
-            }
-            return true;
+        place = next(tower, if known { raid.from } else { enemy_base(slot, world) });
+        if place.is_some() {
+            break;
         }
     }
-    false
+    let spare = || TEETH_ALL && all && player.metal() >= TEETH_METAL * player.metal_capacity() && player.energy() >= TEETH_ENERGY * player.energy_capacity();
+    if place.is_none() && spare() {
+        let enemy = enemy_base(slot, world);
+        let near = |u: &Unit| stands(u) && distance(u.cell(), builder.cell()) <= POST_NEAR && memory.guard.safe(u.cell(), slot, now);
+        place = player.units().filter(near).find_map(|tower| next(tower, enemy));
+    }
+    let Some(first) = place else { return false };
+    game::order_build(builder, kind, first);
+    memory.remember(first, foot, Want::OtherTower, now, centre(first), builder);
+    if audit::ON {
+        audit::ordered(builder, Want::Post, centre(first), 0);
+    }
+    true
 }

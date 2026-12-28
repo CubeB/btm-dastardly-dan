@@ -275,9 +275,9 @@ fn known_building(k: &Known) -> bool {
 }
 
 /// What a wave of a strength that stands at `from` goes for, and its way there; none that it is `odds` times as strong as what
-/// guards it. `areas`: where its units can walk.
+/// guards it. `goes`: whether it goes for a place at all.
 #[inline(never)]
-pub fn choose(slot: u32, world: &World, strength: f32, from: Cell, odds: f32, walks: impl Fn(Cell) -> bool) -> Option<(Unit, Route)> {
+pub fn choose(slot: u32, world: &World, strength: f32, from: Cell, odds: f32, goes: impl Fn(Cell) -> bool) -> Option<(Unit, Route)> {
     if terrain::block_side() == 0 {
         return None;
     }
@@ -288,7 +288,7 @@ pub fn choose(slot: u32, world: &World, strength: f32, from: Cell, odds: f32, wa
     spread(node_of(from), afoot);
     let mut best: Option<(f32, Known)> = None;
     for k in sight::enemy(slot).filter(known_building) {
-        if k.unit.submerged() || !(world.split || walks(k.cell)) || guns.at(k.cell) * odds > strength {
+        if k.unit.submerged() || !goes(k.cell) || guns.at(k.cell) * odds > strength {
             continue;
         }
         let Some((cost, _)) = cost_to(k.cell) else { continue };

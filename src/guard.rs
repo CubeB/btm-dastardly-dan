@@ -358,7 +358,7 @@ pub fn wanted(now: u32) -> bool {
 
 /// The work of `Want::Post`: a gun tower at a post, and with none to build a dragon's tooth (`wall::teeth`).
 pub fn build(builder: Unit, player: Player, memory: &mut super::Memory, world: &World, now: u32) -> bool {
-    build_tower(builder, player, memory, world, now) || wall::teeth(builder, player, memory, world, now)
+    build_tower(builder, player, memory, world, now) || wall::teeth(builder, player, memory, world, false, now)
 }
 
 /// Orders the builder to build a gun tower at the post that needs one most of those it can go to.

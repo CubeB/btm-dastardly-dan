@@ -91,7 +91,7 @@ const DAN_ODDS: f32 = crate::knob::knob!("DAN_ODDS", 2.0);
 /// The army with which he goes out whatever the odds when the metal store is full.
 const DAN_FULL: u32 = crate::knob::knob!("DAN_FULL", 12) as u32;
 
-fn wave_size() -> u32 {
+pub(crate) fn wave_size() -> u32 {
     dan::or(DAN_WAVE, WAVE_SIZE) + crate::wiles::growth(dan::or(DAN_WAVE_GROWS, WAVE_GROWS), dan::or(DAN_WAVE_GROWN, WAVE_GROWN))
 }
 
@@ -153,6 +153,8 @@ pub struct Memory {
     holding: bool,
     /// Dan: the way the wave takes (`route`).
     route: crate::route::Route,
+    /// Where a wave was last lost, how strong it was, and when (`wave::LESSON`).
+    lesson: Option<(Cell, f32, u32)>,
 }
 
 pub const NO_MEMORY: Memory = Memory {
@@ -183,6 +185,7 @@ pub const NO_MEMORY: Memory = Memory {
     clear_at: 0,
     holding: false,
     route: crate::route::NO_ROUTE,
+    lesson: None,
 };
 
 impl Memory {
@@ -792,7 +795,11 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
             if called {
                 home = Some(*memory);
             }
-            *memory = Memory { since: now, stuck: memory.stuck, gave_up_at: memory.gave_up_at, regroup: called, holding: memory.holding, ..NO_MEMORY };
+            // (Not one that found no target or was called home to defend: nothing beat it.)
+            if (wave < WAVE_SPENT || failing || worn) && !called_back {
+                memory.learn(cell(target), memory.went, now);
+            }
+            *memory = Memory { since: now, stuck: memory.stuck, gave_up_at: memory.gave_up_at, regroup: called, holding: memory.holding, lesson: memory.lesson, ..NO_MEMORY };
             if called_back {
                 memory.recalled = true;
                 memory.clear_at = now;
@@ -807,7 +814,8 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
                 let odds = fresh >= wave::odds() * wave::guarded(slot, cell(target));
                 joining = !memory.striking && (odds || full) && all - wave >= wave_size();
             }
-            joining &= !shut;
+            // Those that follow one that has gone in would go straight at its target, each from where it stands.
+            joining &= !shut && !(wave::MARCH && memory.staged);
         }
     }
     // After a wave came home, the next leaves with the units that stand at the rally point (the ones that came home
@@ -1038,6 +1046,13 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
             game::order_move(unit, world_pos(rally));
             continue;
         }
+        // Those that went to look where the enemy started (`sight::scout`) come home when something of it is known: the next wave
+        // goes for that, all of it together.
+        let looks = |to: Cell| distance(to, world.home) > DEFEND && distance(unit.cell(), world.home) > DEFEND && distance(to, rally) > RALLY_NEAR;
+        if wave::MARCH && !(goes && memory.in_wave(unit)) && unit.going_to().is_some_and(looks) {
+            game::order_move(unit, world_pos(rally));
+            continue;
+        }
         if !unit.free() {
             continue;
         }
@@ -1052,7 +1067,7 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
 }
 
 /// Whether a unit's order is at an enemy unit that is away from the base.
-fn chases(slot: u32, unit: Unit, home: Cell) -> bool {
+pub(crate) fn chases(slot: u32, unit: Unit, home: Cell) -> bool {
     let aim = unit.order().and_then(|o| o.target()).filter(|u| u.owner() != slot);
     aim.is_some_and(|u| distance(sight::cell(slot, u), home) > DEFEND)
 }

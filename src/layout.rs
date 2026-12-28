@@ -153,6 +153,7 @@ pub mod UnitDef {
     pub const windgenerator: u32 = 466;
     pub const tidalgenerator: u32 = 470;
     pub const energystorage: u32 = 482;
+    pub const metalstorage: u32 = 486;
     pub const buildtime: u32 = 490;
     pub const weapons: u32 = 494;
     pub const maxHealth: u32 = 506;

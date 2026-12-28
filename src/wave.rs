@@ -71,6 +71,17 @@ const DAN_GARRISON: u32 = knob!("DAN_GARRISON", 0) as u32;
 const DAN_GARRISON_SHARE: f32 = knob!("DAN_GARRISON_SHARE", 0.1);
 const DAN_WAVE_ODDS: f32 = knob!("DAN_WAVE_ODDS", 1.4);
 const DAN_FAILED: f32 = knob!("DAN_FAILED", 0.6);
+/// Whether a wave stays together: nobody follows one that has gone in, it waits at a stop for all that still come, and one
+/// that is fired at there before most are, does not go in with the few: it looks for another target, or comes home. (In a match
+/// against people the units of a wave came to a heavy laser tower one by one, and it killed 39 of them.)
+pub const MARCH: bool = knob!("MARCH", 1) != 0.0;
+/// The longest it waits then from when the first is there, in ticks (75 seconds).
+const MARCH_WAIT: u32 = knob!("MARCH_WAIT", 2250) as u32;
+/// A wave that was lost has shown what it takes there: for `LESSON` ticks (10 minutes, 0: nothing is learned) no wave goes for a
+/// target within `LESSON_NEAR` cells of the place that is not so many times as strong as that one was.
+pub const LESSON: u32 = knob!("LESSON", 18000) as u32;
+const LESSON_NEAR: i32 = knob!("LESSON_NEAR", 40) as i32;
+const LESSON_ODDS: f32 = knob!("LESSON_ODDS", 1.6);
 /// So many tenths of a wave are at a stop of its way before it goes on.
 const DAN_TOGETHER: u32 = knob!("DAN_TOGETHER", 6) as u32;
 
@@ -294,7 +305,7 @@ impl Memory {
         world.target?;
         let from = lead.map_or(world.home, Unit::cell);
         let afoot = afoot(Player::of_slot(slot), world.home);
-        let (goal, route) = crate::route::choose(slot, world, strength, from, odds(), |to| walks(afoot, world.home, to))?;
+        let (goal, route) = crate::route::choose(slot, world, strength, from, odds(), |to| !self.taught(to, strength, now) && (world.split || walks(afoot, world.home, to)))?;
         self.route = route;
         Some(goal)
     }
@@ -341,8 +352,13 @@ impl Memory {
             if there == 0 {
                 self.gather_at = now;
             }
-            let waited = now.wrapping_sub(self.gather_at) >= if last { GATHER_WAIT } else { GATHER_WAIT / 2 };
-            if able > 0 && 10 * there < if last { STAGE_SHARE } else { DAN_TOGETHER } * able && !waited && !(there > 0 && count < self.gathering) {
+            let waited = now.wrapping_sub(self.gather_at) >= if MARCH { MARCH_WAIT } else if last { GATHER_WAIT } else { GATHER_WAIT / 2 };
+            let few = able > 0 && 10 * there < if last { STAGE_SHARE } else { DAN_TOGETHER } * able;
+            let struck = there > 0 && count < self.gathering;
+            if MARCH && few && struck {
+                return self.struck(count);
+            }
+            if few && !waited && !struck {
                 return false;
             }
             self.route.pass_stop();
@@ -369,8 +385,32 @@ impl Memory {
         let there = wave().filter(|u| distance(u.cell(), at) <= STAGE_NEAR).count() as u32;
         let able = wave().filter(|u| !u.stranded()).count() as u32;
         self.gathering = self.gathering.max(count);
-        self.staged = 10 * there >= STAGE_SHARE * able || count < self.gathering || now.wrapping_sub(self.gather_at) >= GATHER_WAIT;
+        let few = 10 * there < STAGE_SHARE * able;
+        if MARCH && few && count < self.gathering {
+            return self.struck(count);
+        }
+        self.staged = !few || count < self.gathering || now.wrapping_sub(self.gather_at) >= if MARCH { MARCH_WAIT } else { GATHER_WAIT };
         self.staged
+    }
+
+    /// The wave has lost a unit where it gathers, with most of it not there yet: the next pass finds another target for it, by what
+    /// is known now, or it comes home (`MARCH`).
+    fn struck(&mut self, count: u32) -> bool {
+        self.gathering = count;
+        self.set_goal(None);
+        true
+    }
+
+    /// Notes where a wave was lost and how strong it was (`LESSON`).
+    pub fn learn(&mut self, at: Cell, strength: f32, now: u32) {
+        if LESSON > 0 && strength > 0.0 {
+            self.lesson = Some((at, strength, now));
+        }
+    }
+
+    /// Whether a wave as strong as this is too weak for a target there, by what became of the last one.
+    pub fn taught(&self, at: Cell, strength: f32, now: u32) -> bool {
+        self.lesson.is_some_and(|(place, was, when)| now.wrapping_sub(when) < LESSON && distance(place, at) <= LESSON_NEAR && strength < LESSON_ODDS * was)
     }
 
     /// Whether the wave has lost so much since it went in that it will not take its target (`GATHER`).

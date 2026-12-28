@@ -18,6 +18,8 @@ that plays, how it is built and how it is measured is in [AI-PLUS.md](AI-PLUS.md
 | --- | --- |
 | `src/dan.rs` | who he is, whom he goes for, and his level. His other numbers are the `DAN_` ones beside those of AI Plus, each picked with `dan::or`, so a player who isn't Dan plays as AI Plus does |
 | `src/route.rs` | what he attacks, by its worth, and the way there past the guns he knows of |
+| `src/wave.rs`, `src/raid.rs` | how his waves and raiders keep together: nobody goes in alone |
+| `src/scrap.rs` | metal from houses, cars and wrecks, the same file as in AI Plus, whose README has the figures; so has it those for the dragon's teeth (`src/wall.rs`) |
 | `src/wiles.rs` | his tricks: the odd units of his waves, the second base and the flight there, the raiders' cloak, what he captures, the false bases, the decoy commanders, and those who raise the dead |
 | `mod/capture.lua` | how his construction units capture: the engine lets only commanders, so theirs is an order to reclaim that hurts nothing, and the script hands the unit over when the time is up. And the damage that the decoy commanders don't do |
 | `decoys/build.py` | makes the buildings of the false bases: `python decoys/build.py`. They show the game's own models by name, and hold nothing of the game |

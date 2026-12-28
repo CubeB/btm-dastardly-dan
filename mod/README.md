@@ -5,15 +5,18 @@ A computer player with a personality. Whatever side he plays, he is dark purple,
 ## How he plays
 
 - **He digs in, and strikes out from there.** Gun towers go up on every side of his base, first where an enemy or something dear is.
-  A tower that was lost is built again with dragon's teeth in front of it.
+  A closed row of dragon's teeth goes up right in front of them, when he has metal and energy to spare, and first where one was lost.
 - **He goes for whoever is doing best**, and picks what is worth the most, round the guns he knows of rather than through them. When
   he has sent nobody out for a while he goes for anyone he is strong enough for.
 - **He likes odd units.** Each of his waves is made of another sort: climbers and units that stun, a swarm of quick ones, those that
   swim, those that shoot from far away. Walking bombs creep up on what is dear to you, and units that can raise the dead do it with the
   wrecks round his base.
-- **He raids.** After the first minutes a small party goes for whatever nobody guards.
+- **He attacks together.** A wave waits until its units are there before it goes in, nobody follows it one by one, and where a wave was
+  lost the next has to be clearly stronger. His tanks no longer drive into your towers by themselves.
+- **He raids.** After the first minutes a party of three or more goes for whatever nobody guards, and what is left of it comes home.
 - **He scouts.** He knows only what his units and radar have seen, at every level.
 - **He goes up to the second tier** once his base is defended.
+- **He takes what lies about.** His builders take houses, cars and wrecks apart for their metal. Where there are few deposits he lives on that.
 - **He makes do with the land he has.** When it is full he builds closer together, clears trees, and puts tidal generators, metal makers
   and shipyards on the water. Where there are few deposits he makes metal from energy, early and with up to 16 metal makers. Guns that
   reach far answer ships off his coast.

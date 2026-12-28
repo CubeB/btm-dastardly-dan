@@ -590,6 +590,12 @@ pub fn look_point(slot: u32, from: Cell, keep_out: i32, ok: impl Fn(Cell) -> boo
     best.map(|(_, at)| at)
 }
 
+/// Whether a place is in the sight of one of the player's units, or its square was looked at in this round.
+pub fn seen(slot: u32, at: Cell) -> bool {
+    let square = square_of(at);
+    !fog() || sight().sees(at).0 || store().squares[slot as usize % 10][square / 32] & (1 << (square % 32)) != 0
+}
+
 /// Marks the square a place is in as looked at in this round: for a place a scout has found no way to.
 pub fn pass_over(slot: u32, at: Cell) {
     if !fog() {
@@ -727,8 +733,9 @@ pub fn look(slot: u32, home: Cell, stuck: bool) -> World {
     }
 }
 
-/// With no enemy remembered, the player's fighting units look for one: once there are a few, those with nothing to do
-/// go to the nearest enemy start, and the start is marked as looked at when one of them gets there and still nothing
+/// With no enemy remembered, the player's fighting units look for one: once there are a few at the rally point, those go
+/// together to the nearest enemy start (each by itself as soon as it had nothing to do, the tanks came to the towers there one by
+/// one from the factory, and Dan is often without a building he knows of: he goes for one enemy), and the start is marked as looked at when one of them gets there and still nothing
 /// is remembered. Until then they gather in front of the base. The raiders and the air arm's units are not the
 /// army's: a raider goes ahead of it as a scout (`raid.rs`).
 pub fn scout(slot: u32, world: &World) {
@@ -751,9 +758,16 @@ pub fn scout(slot: u32, world: &World) {
             }
         }
     }
-    let out = army().count() as u32 >= army::wave_least();
+    let gathered = |u: &Unit| u.free() && distance(u.cell(), world.front) <= 2 * army::RALLY_NEAR;
+    let out = if army::wave::MARCH { army().filter(gathered).count() as u32 >= army::wave_size() } else { army().count() as u32 >= army::wave_least() };
+    // Who defends the base does not run after a raider across the map.
+    for unit in army().filter(|u| army::wave::MARCH && distance(u.cell(), world.home) > army::DEFEND && army::chases(slot, *u, world.home)) {
+        game::order_move(unit, army::world_pos(world.front));
+    }
     for unit in army().filter(|u| u.free()) {
-        if out {
+        if let Some(intruder) = world.intruder.filter(|_| army::wave::MARCH) {
+            army::strike(unit, intruder);
+        } else if out && (!army::wave::MARCH || gathered(&unit)) {
             game::order_move(unit, army::world_pos(point));
         } else if distance(unit.cell(), world.front) > army::RALLY_NEAR {
             game::order_move(unit, army::world_pos(world.front));

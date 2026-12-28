@@ -6,7 +6,7 @@
   "readme": "README.md",
   "requires": {"hooks": 1, "layout": 1, "lua": 1, "client_lua": 1},
   "parts": [
-    {"kind": "module", "name": "ai_plus.wasm", "digest": "f8791172101d1227475afa784c0cd89c7e9849ac21c3b43b929fcbe1f34cabd4", "fuel_budget": 500000000, "imports": ["FindMod", "Self", "Send", "Store", "StoreSize", "StoreWrite"]},
+    {"kind": "module", "name": "ai_plus.wasm", "digest": "d80da51a5bdb47bced11e4f251555786cb080afedb3c050dd6128285cf307a64", "fuel_budget": 500000000, "imports": ["FindMod", "Self", "Send", "Store", "StoreSize", "StoreWrite"]},
     {"kind": "lua", "name": "hats.lua", "digest": "3cb58b8f453ce4f556a7fc3e257ec3e88e03d288b8fe1f552f7b8251e46ef94e"},
     {"kind": "lua", "name": "capture.lua", "digest": "23788324202c652c90a35ab0a1b5475fdb79bd52efa30ba7c9563c09e5e31ebe"},
     {"kind": "lua", "name": "talk.lua", "digest": "864cad245aecd52ebd757442375a4188024868bdd0ac9f73d17984f9a3d5225c"},
