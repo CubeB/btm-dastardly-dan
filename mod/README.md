@@ -59,7 +59,7 @@ decoy commanders.
 
 ## Needs
 
-A btm in which a mod can bring computer players to choose from (its key `computers`), which is newer than 0.5.2. For btm 0.4.0 to
+A btm in which a mod can bring computer players to choose from (its key `computers`), which is btm 0.5.3 or later. For btm 0.4.0 to
 0.5.2 there is Dastardly Dan 1.0.1, in the folder `mod-0.5` of the source. In a multiplayer match everyone needs the mod.
 
 It can be in one match with AI Plus 2.0 or later, each playing its own computer players. Don't load it beside AI Plus 1.6 or older,
