@@ -9,7 +9,7 @@
     {"kind": "module", "name": "ai_plus.wasm", "digest": "eb808f5fe20ed0af2008db694c155dbe1d2f149f864389326de1a3dc9a99d81d", "fuel_budget": 500000000, "imports": ["FindMod", "Self", "Send", "Store", "StoreSize", "StoreWrite"]},
     {"kind": "lua", "name": "hats.lua", "digest": "3cb58b8f453ce4f556a7fc3e257ec3e88e03d288b8fe1f552f7b8251e46ef94e"},
     {"kind": "lua", "name": "capture.lua", "digest": "23788324202c652c90a35ab0a1b5475fdb79bd52efa30ba7c9563c09e5e31ebe"},
-    {"kind": "lua", "name": "talk.lua", "digest": "92002bb76c174ee27f7d9c6afb8991ceb83af51ff2cc519a903de0d5aa730b32"},
+    {"kind": "lua", "name": "talk.lua", "digest": "864cad245aecd52ebd757442375a4188024868bdd0ac9f73d17984f9a3d5225c"},
     {"kind": "lua", "name": "colour.lua", "digest": "a0b45a7cc0d90e5545999602482ccac8af9f412ef8881be30e3703d57f94082f", "synced": false},
     {"kind": "lua", "name": "chat.lua", "digest": "fe0f9ccbc3728a1d334b7d574bfa6dedef491b3dca7b5a8edafb373b64e5e2d3", "synced": false},
     {"kind": "data", "path": "units/armdnhat.fbi", "digest": "f66f688da09100a662c088c60b244d072cdde64c57b67d002dd5e9fcb9058b3c"},
