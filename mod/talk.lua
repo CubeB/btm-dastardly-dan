@@ -355,6 +355,15 @@ Mod.on("UnitFinished", function(_, _, player)
   if isDan(player) then say(player, "tier2") end
 end, {subjects = factories})
 
+-- Whether nobody is left whom Dan, as `player`, fights: he has won, and that is worth more than a word on the last one.
+local function won(player)
+  for other = 0, 9 do
+    local plays = Read.player(other, "controller")
+    if plays and plays > 0 and s.gone & 1 << other == 0 and enemy(player, other) then return false end
+  end
+  return true
+end
+
 Mod.on("PlayerDefeated", function(player)
   load()
   if s.gone & 1 << player ~= 0 then return end
@@ -362,9 +371,9 @@ Mod.on("PlayerDefeated", function(player)
   save()
   if isDan(player) then return say(player, "lose") end
   local by = killer[player]
-  if isDan(by) then return say(by, "knock", player) end
+  if isDan(by) then return say(by, won(by) and "win" or "knock", player) end
   for p = 0, 9 do
-    if isDan(p) and s.gone & 1 << p == 0 and enemy(p, player) then return say(p, "gone", player) end
+    if isDan(p) and s.gone & 1 << p == 0 and enemy(p, player) then return say(p, won(p) and "win" or "gone", player) end
   end
 end)
 
