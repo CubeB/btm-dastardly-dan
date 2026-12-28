@@ -32,16 +32,30 @@ const HARD: Level = Level {
     strike: knob!("STRIKE", 8) as u32,
 };
 
-/// The levels, in the order of the `computers`, and of the setting's `choices`, in `mod.json`.
-const LEVELS: [Level; 4] = [
-    // Easy: as normal, with no D-gun, no gun towers, and a strike on the commander only by a wave of twelve.
-    Level { fog: false, air: 0, raid: 0, dgun: 0, towers: 0, strike: 12 },
-    // Normal: no bombers and no raiders; the commander fires its D-gun only when it is in danger.
-    Level { air: 0, raid: 0, dgun: 1, ..HARD },
-    // Fair: as hard, but knowing of the enemy only what its own units and radars have seen.
-    Level { fog: true, ..HARD },
-    HARD,
-];
+/// The levels, in the order of the `computers`, and of the setting's `choices`, in `mod.json`: Dan's, and AI Plus's.
+const LEVELS: [Level; 4] = if crate::DAN {
+    [
+        // Easy: as normal, with no D-gun, no gun towers, and a strike on the commander only by a wave of twelve.
+        Level { fog: false, air: 0, raid: 0, dgun: 0, towers: 0, strike: 12 },
+        // Normal: no bombers and no raiders; the commander fires its D-gun only when it is in danger.
+        Level { air: 0, raid: 0, dgun: 1, ..HARD },
+        // Fair: as hard, but knowing of the enemy only what its own units and radars have seen.
+        Level { fog: true, ..HARD },
+        HARD,
+    ]
+} else {
+    [
+        Level { fog: true, air: 0, raid: 0, dgun: 0, towers: 0, strike: 12 },
+        Level { fog: true, air: 0, raid: 0, dgun: 1, ..HARD },
+        Level { fog: true, ..HARD },
+        // All-seeing: as Hard, but reading where every enemy unit is, as the game's own computer player does.
+        HARD,
+    ]
+};
+
+/// The names of the levels, for the match log.
+#[cfg(feature = "matchlog")]
+pub const NAMES: [&str; 4] = if crate::DAN { ["Easy", "Normal", "Fair", "Hard"] } else { ["Easy", "Normal", "Hard", "All-seeing"] };
 
 static mut CHOSEN: Level = HARD;
 

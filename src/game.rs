@@ -123,6 +123,34 @@ pub fn tell(slot: u32) {
 #[cfg(not(feature = "log"))]
 pub fn tell(_slot: u32) {}
 
+/// Why a player's wave stays at home: numbers by their names, every half minute.
+#[cfg(feature = "log")]
+pub fn why(slot: u32, words: &[(&str, i32)]) {
+    if (ticks() / 30) % 30 != slot % 30 {
+        return;
+    }
+    let mut line = Line { text: [0; 256], len: 0 };
+    line.number("why", ticks() as i32);
+    line.number("", slot as i32);
+    for (key, value) in words {
+        line.put(b" ");
+        line.number(key, *value);
+    }
+    line.write();
+}
+
+/// A wave that leaves with so many units for a target, or one that ends (-1 less what is left of it).
+#[cfg(feature = "log")]
+pub fn note_wave(slot: u32, units: i32, goal: Option<Unit>) {
+    let mut line = Line { text: [0; 256], len: 0 };
+    line.number("wv", ticks() as i32);
+    line.number("", slot as i32);
+    line.number("", units);
+    line.number("", goal.map_or(-1, |g| g.owner() as i32));
+    line.number("", goal.map_or(0, |g| crate::army::metal(g.def()) as i32));
+    line.write();
+}
+
 /// With the knob `ORDERS`, writes each order as a line: the unit, the kind, the target, the place and the numbers.
 #[cfg(feature = "log")]
 fn tell_order(unit: Unit, kind: u32, target: Option<Unit>, at: Cell, params: [i32; 2]) {
@@ -181,7 +209,7 @@ fn block_base() -> u32 {
 
 /// A pointer stored in a record is an offset into the block, and 0 is null.
 #[inline(always)]
-fn address(offset: u32) -> u32 {
+pub(crate) fn address(offset: u32) -> u32 {
     if offset == 0 {
         0
     } else {
@@ -562,6 +590,8 @@ impl Unit {
 /// The kind of a mobile builder's order to build (`MobileBuild`), and of the order to help build (`HelpBuild`).
 pub const ORDER_BUILD: u32 = 25;
 pub const ORDER_HELP: u32 = 23;
+/// The kind of the order to repair a unit (`RepairUnit`).
+pub const ORDER_REPAIR: u32 = 35;
 /// The kind of a factory's order to build (`BuildingBuild`), and of the order to wait (`Wait`).
 pub const ORDER_FACTORY: u32 = 12;
 const ORDER_WAIT: u32 = 66;
@@ -688,6 +718,8 @@ const ARMED_BY_SLOT: bool = crate::knob::knob!("ARMED_BY_SLOT", 0) != 0.0;
 const WIND: bool = crate::knob::knob!("WIND", 1) != 0.0;
 /// Whether a burst's shots are all counted in a weapon's firepower.
 const BURST: bool = crate::knob::knob!("BURST", 1) != 0.0;
+/// A weapon that stuns counts for its damage over this.
+const STUN_WORTH: f32 = crate::knob::knob!("STUN_WORTH", 12);
 const DEF_COMMANDER: u32 = 0x1000;
 const DEF_FLYING: u32 = 0x800;
 const DEF_ISFEATURE: u32 = 0x100_0000;
@@ -818,7 +850,9 @@ impl Def {
                 // A weapon that fires a burst fires that many shots each time it reloads.
                 let shots = if BURST { ru16(weapon + L::WeaponDef::burst).max(1) } else { 1 };
                 let power = (ru16(weapon + L::WeaponDef::damage) * shots) as f32 / ru16(weapon + L::WeaponDef::reloadTime).max(1) as f32;
-                best = best.max(power);
+                // The damage of a weapon that stuns is the time it stuns for: worth something, but nothing dies of it.
+                let stuns = r32(weapon + L::WeaponDef::flags) & WEAPON_STUNS != 0;
+                best = best.max(if stuns { power / STUN_WORTH } else { power });
             }
         }
         best
@@ -904,6 +938,21 @@ impl Def {
     /// The footprint in cells.
     pub fn footprint(self) -> Cell {
         Cell { x: r16(self.0 + L::UnitDef::footprintx), y: r16(self.0 + L::UnitDef::footprintz) }
+    }
+
+    /// Whether a transport can set a unit of the type down at a cell: the engine's move test (`specs/map.md`,
+    /// `CanPlaceUnitFootprint`), on dry land, for the footprint and a row more each way.
+    pub fn sets_down(self, at: Cell) -> bool {
+        let (size, foot) = (map_size(), self.footprint());
+        let (x, y) = (at.x - foot.x / 2 - 1, at.y - foot.y / 2 - 1);
+        if x < 0 || y < 0 || x + foot.x + 2 >= size.x || y + foot.y + 2 >= size.y {
+            return false;
+        }
+        (0..(foot.x + 2) * (foot.y + 2)).all(|k| {
+            let cell = cell_at(x + k % (foot.x + 2), y + k / (foot.x + 2));
+            let (low, high) = (r8(cell + L::Cell::low) as i32, r8(cell + L::Cell::high) as i32);
+            !feature_blocks(cell) && ru16(cell + L::Cell::unit) == 0 && low >= sea_level() && high - low <= self.max_slope()
+        })
     }
 
     /// The sides of the footprint the building's yard opens on, where what it makes leaves: north, south, west, east.
@@ -1009,6 +1058,7 @@ fn feature_blocks(cell: u32) -> bool {
 /// The marks of a weapon's `flags` that the air arm goes by (`specs/weapons.md`, the weapon record): `dropped` from
 /// above (a bomb), `tracks` its target, `waterweapon` (at what is in the sea), `toairweapon` (at aircraft only) and
 /// `interceptor` (at missiles).
+const WEAPON_STUNS: u32 = 1 << 7;
 const WEAPON_DROPPED: u32 = 1 << 8;
 const WEAPON_TRACKS: u32 = 1 << 13;
 const WEAPON_WATER: u32 = 1 << 16;
@@ -1082,6 +1132,9 @@ fn publish(words: &[i32]) {
 const ORDERS_ADD: i32 = 288;
 const ORDERS_QUEUE_BUILD: i32 = 289;
 const UNITS_SET_STATE_BITS: i32 = 352;
+const UNITS_SET_FLAGS: i32 = 353;
+const UNITS_CREATE: i32 = 395;
+const ECONOMY_REQUEST: i32 = 2;
 
 /// What an order is for: the relations of `orders.GetOrderType` that the mod asks about.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1100,6 +1153,14 @@ enum To {
     Build,
     /// To guard a unit (7): a builder that guards a factory helps it build.
     Guard,
+    /// To take a unit aboard (an aircraft that carries others), to set it down at a place (5), and to raise the unit whose
+    /// wreck lies at a place (12).
+    Load,
+    Unload,
+    Raise,
+    /// To make an enemy's unit one's own: a commander's order to capture, and for other builders the order to reclaim, that
+    /// `mod/capture.lua` makes one.
+    Capture,
 }
 
 const UNIT_ARMED: u32 = 0x8000_0000;
@@ -1139,6 +1200,12 @@ impl Unit {
             (To::Reclaim, Some(_)) if flags2 & 0x400 != 0 => pick(59, ORDER_RECLAIM),
             (To::Build, _) if !stands && r32(def.0 + L::UnitDef::ids) != 0 => pick(54, ORDER_BUILD),
             (To::Guard, Some(t)) if flags2 & 0x20 != 0 && self.friendly(t) => pick(ORDER_AIR_GUARD, ORDER_GUARD),
+            (To::Load, Some(t)) if def.lifts(t.def()) && self.cargo().is_none() && !t.unfinished() => ORDER_LOAD,
+            (To::Unload, _) if def.flies() && self.cargo().is_some() => ORDER_UNLOAD,
+            (To::Raise, _) if def.raises() && !stands => ORDER_RAISE,
+            (To::Capture, Some(_)) if stands => 0,
+            (To::Capture, Some(_)) if flags2 & DEF_CAPTURES != 0 => ORDER_CAPTURE,
+            (To::Capture, Some(_)) if flags2 & 0x400 != 0 && !def.flies() => ORDER_RECLAIM,
             _ => 0,
         }
     }
@@ -1531,6 +1598,196 @@ impl Unit {
             sum += d * d;
         }
         sum
+    }
+}
+
+/// The kinds of the orders to take a unit aboard and to set it down (`VTOL_Pickup`, `VTOL_Unload`), and to raise what a wreck was
+/// (`Resurrect`).
+pub const ORDER_LOAD: u32 = 57;
+pub const ORDER_UNLOAD: u32 = 65;
+pub const ORDER_RAISE: u32 = 37;
+/// The marks of a type's `flags2` for them (`specs/units.md`): it carries others, it raises the dead, and it can't be carried.
+const DEF_CARRIES: u32 = 0x100;
+const DEF_RAISES: u32 = 0x800;
+const DEF_NO_CARGO: u32 = 0x8_0000;
+/// The mark of a type's `flags1`: it blows itself up where it is sent (`kamikaze`).
+const DEF_KAMIKAZE: u32 = 0x1000_0000;
+/// The mark of a feature that can be reclaimed, and so raised.
+const FEATURE_RECLAIMABLE: u32 = 0x80;
+
+/// What Dan's wiles (`wiles.rs`) read of a type.
+impl Def {
+    /// An aircraft that can take a unit of another type aboard.
+    pub fn lifts(self, cargo: Def) -> bool {
+        let flags2 = r32(self.0 + L::UnitDef::flags2);
+        self.flies()
+            && flags2 & DEF_CARRIES != 0
+            && r8(self.0 + L::UnitDef::transportcapacity) != 0
+            && cargo.footprint().x <= r8(self.0 + L::UnitDef::capacity) as i32
+            && r32(cargo.0 + L::UnitDef::flags2) & DEF_NO_CARGO == 0
+    }
+
+    /// Raises units from their wrecks.
+    pub fn raises(self) -> bool {
+        r32(self.0 + L::UnitDef::flags2) & DEF_RAISES != 0
+    }
+
+    /// A walking bomb: no weapon, and it blows itself up at what it is sent at.
+    pub fn is_bomb(self) -> bool {
+        self.mobile() && r32(self.0 + L::UnitDef::flags1) & DEF_KAMIKAZE != 0 && !self.armed()
+    }
+
+    /// Has a weapon that stuns and does no damage.
+    pub fn stuns(self) -> bool {
+        (0..3).map(|slot| address(r32(self.0 + L::UnitDef::weapons + 4 * slot))).any(|w| w != 0 && r32(w + L::WeaponDef::flags) & WEAPON_STUNS != 0)
+    }
+}
+
+impl Unit {
+    /// What it carries, and what carries it.
+    pub fn cargo(self) -> Option<Unit> {
+        let cargo = address(r32(self.0 + L::Unit::cargo));
+        (cargo != 0).then_some(Unit(cargo))
+    }
+
+    pub fn carrier(self) -> Option<Unit> {
+        let carrier = address(r32(self.0 + L::Unit::carrier));
+        (carrier != 0).then_some(Unit(carrier))
+    }
+}
+
+/// Orders an aircraft to take a unit aboard, or to set down at a cell what it carries. Whether it can.
+pub fn order_load(carrier: Unit, cargo: Unit) -> bool {
+    order(carrier, To::Load, Some(cargo), None, [0; 2])
+}
+
+pub fn order_unload(carrier: Unit, at: Cell) -> bool {
+    order(carrier, To::Unload, None, Some(crate::army::world_pos(at)), [0; 2])
+}
+
+/// Orders a unit to raise what the wreck at a cell was. Whether it can.
+pub fn order_raise(unit: Unit, at: Cell) -> bool {
+    order(unit, To::Raise, None, Some(crate::army::world_pos(at)), [0; 2])
+}
+
+/// The type of the unit whose wreck lies on a cell, by the name of the feature there up to its first `_`, as the order goes by.
+pub fn wreck(at: Cell) -> Option<u32> {
+    let size = map_size();
+    if at.x < 0 || at.y < 0 || at.x >= size.x || at.y >= size.y {
+        return None;
+    }
+    let cell = cell_at(at.x, at.y);
+    let word = ru16(cell + L::Cell::feature);
+    if word >= 0xfffb || word >= r32(game() + L::Game::featureCount) || feature_flags(word) & FEATURE_RECLAIMABLE == 0 {
+        return None;
+    }
+    let feature = address(r32(game() + L::Game::features)) + L::Feature::SIZE * word;
+    // (Not one of the many trees and rocks.)
+    if rf(feature + L::Feature::metal) <= 0.0 {
+        return None;
+    }
+    let name = feature + L::Feature::name;
+    let end = (0..32).find(|&i| matches!(r8(name + i) as u8, 0 | b'_'))?;
+    if r8(name + end) as u8 != b'_' {
+        return None;
+    }
+    let is = |kind: u32| {
+        let own = Def::of_kind(kind).0 + L::UnitDef::unitname;
+        r8(own + end) == 0 && (0..end).all(|i| (r8(own + i) as u8).eq_ignore_ascii_case(&(r8(name + i) as u8)))
+    };
+    (1..kinds()).find(|&kind| is(kind))
+}
+
+/// Orders a builder to make an enemy's unit the player's own. Whether it can.
+pub fn order_capture(builder: Unit, target: Unit) -> bool {
+    order(builder, To::Capture, Some(target), None, [0; 2])
+}
+
+/// The order of a commander that captures.
+pub const ORDER_CAPTURE: u32 = 14;
+const DEF_CAPTURES: u32 = 0x1000;
+const DEF_CLOAKS: u32 = 0x2000;
+/// The flag of a unit that is to be cloaked.
+const UNIT_CLOAK_ON: u32 = 0x800;
+
+/// What the mod's own decoys are told by: the third to fifth letters of their names (`decoys/build.py`).
+impl Def {
+    /// The type of the player's side whose name ends with `name`, the side being the builder's.
+    pub fn of_side(self, name: &[u8]) -> Option<u32> {
+        let letter = |def: Def, i: u32| r8(def.0 + L::UnitDef::unitname + i);
+        let same = |def: Def| (0..3).all(|i| letter(def, i) == letter(self, i)) && name.iter().zip(3..).all(|(&c, i)| letter(def, i) == c as u32) && letter(def, 3 + name.len() as u32) == 0;
+        (1..kinds()).find(|&kind| same(Def::of_kind(kind)))
+    }
+
+    fn goes_on(self, name: &[u8]) -> bool {
+        name.iter().zip(3..).all(|(&c, i)| r8(self.0 + L::UnitDef::unitname + i) == c as u32)
+    }
+
+    /// A building of Dan's that only looks like one.
+    pub fn is_decoy(self) -> bool {
+        !self.mobile() && self.goes_on(b"DN")
+    }
+
+    /// A unit that looks like a commander.
+    pub fn is_double(self) -> bool {
+        self.mobile() && self.goes_on(b"DECOM")
+    }
+
+    /// Whether the unit can cloak by itself, as a commander can.
+    pub fn cloaks(self) -> bool {
+        r32(self.0 + L::UnitDef::flags2) & DEF_CLOAKS != 0
+    }
+}
+
+impl Unit {
+    /// Whether the unit is to be cloaked.
+    pub fn veiled(self) -> bool {
+        self.flags() & UNIT_CLOAK_ON != 0
+    }
+}
+
+/// Cloaks a unit, whatever its type, or ends that. The game takes a unit's own cost for it, 0 for one that can't cloak by itself:
+/// the player pays with `pay`.
+pub fn veil(unit: Unit, on: bool) {
+    let flag = UNIT_CLOAK_ON as i32;
+    publish(&[UNITS_SET_FLAGS, offset(unit.0) as i32, if on { 0 } else { flag }, if on { flag } else { 0 }]);
+}
+
+/// Takes energy and metal from the player of a unit.
+pub fn pay(unit: Unit, energy: f32, metal: f32) {
+    publish(&[ECONOMY_REQUEST, unit.owner() as i32, offset(unit.0) as i32, 3, energy.to_bits() as i32, metal.to_bits() as i32]);
+}
+
+/// Makes a unit, finished, at a cell.
+pub fn create(slot: u32, kind: u32, at: Cell) {
+    let mut pos = crate::army::world_pos(at);
+    pos[1] = metal_row(at.y).ground(at.x).1 << 16;
+    publish(&[UNITS_CREATE, 0, slot as i32, kind as i32, pos[0], pos[1], pos[2]]);
+}
+
+/// What the match log reads (`matchlog`).
+#[cfg(feature = "matchlog")]
+impl Player {
+    pub(crate) fn address(self) -> u32 {
+        self.0
+    }
+}
+
+#[cfg(feature = "matchlog")]
+impl Def {
+    pub(crate) fn address(self) -> u32 {
+        self.0
+    }
+}
+
+#[cfg(feature = "matchlog")]
+impl Unit {
+    /// The unit record in a place of the game's unit table, a dying unit's too.
+    pub(crate) fn record(number: u32) -> Option<Unit> {
+        let base = address(r32(game() + L::Game::units));
+        let at = base.wrapping_add(number.wrapping_mul(L::Unit::SIZE));
+        let inside = base != 0 && number != 0 && at <= address(r32(game() + L::Game::unitsEnd));
+        (inside && ru16(at + L::Unit::unitDefIndex) != 0).then_some(Unit(at))
     }
 }
 

@@ -16,6 +16,8 @@ pub mod Cell {
 }
 
 pub mod Feature {
+    pub const name: u32 = 0;
+    pub const metal: u32 = 240;
     pub const height: u32 = 250;
     pub const flags16: u32 = 254;
     pub const SIZE: u32 = 256;
@@ -44,6 +46,7 @@ pub mod Game {
 
 pub mod Mission {
     pub const type_: u32 = 0;
+    pub const missionName: u32 = 2580;
 }
 
 pub mod MovementClass {
@@ -89,7 +92,10 @@ pub mod Player {
     pub const metalUsage: u32 = 160;
     pub const energyCapacity: u32 = 164;
     pub const metalCapacity: u32 = 168;
+    pub const totalEnergyProduced: u32 = 172;
     pub const totalMetalProduced: u32 = 180;
+    pub const energyWasted: u32 = 204;
+    pub const metalWasted: u32 = 212;
     pub const kills: u32 = 252;
     pub const losses: u32 = 254;
     pub const allied: u32 = 264;
@@ -108,6 +114,8 @@ pub mod Unit {
     pub const list: u32 = 92;
     pub const pos: u32 = 106;
     pub const yWhole: u32 = 112;
+    pub const carrier: u32 = 134;
+    pub const cargo: u32 = 138;
     pub const def: u32 = 146;
     pub const unitDefIndex: u32 = 166;
     pub const healthPercent: u32 = 246;
@@ -152,6 +160,8 @@ pub mod UnitDef {
     pub const radardistance: u32 = 516;
     pub const explodeas: u32 = 544;
     pub const maxslope: u32 = 552;
+    pub const capacity: u32 = 554;
+    pub const transportcapacity: u32 = 555;
     pub const draft: u32 = 556;
     pub const makesMetal: u32 = 557;
     pub const mobile: u32 = 559;

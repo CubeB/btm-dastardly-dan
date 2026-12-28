@@ -57,6 +57,8 @@ const AIR_PLANTS: u32 = knob!("AIR_PLANTS", 3) as u32;
 /// `AA_MOST` of them; and the anti-air towers it builds, to `AA_TOWERS`, `AA_HOME` of them by the base.
 pub const AA: f32 = knob!("AA", 1);
 const AA_MOST: u32 = knob!("AA_MOST", 6) as u32;
+/// Dan's: one, and one more for every so many other fighting units.
+const DAN_AA_PER: u32 = knob!("DAN_AA_PER", 5) as u32;
 const AA_TOWERS: u32 = knob!("AA_TOWERS", 6) as u32;
 const AA_HOME: u32 = knob!("AA_HOME", 2) as u32;
 /// Dan's (`dan.rs`).
@@ -246,6 +248,14 @@ struct Account {
 }
 
 const NO_ACCOUNT: Account = Account { passes: 0, idle: 0, still: 0, longest: 0, strikes: 0, died: [0; SORTS], aims: [0; WATCHED] };
+
+impl Memory {
+    /// The bombing runs flown (`matchlog`).
+    #[cfg(feature = "matchlog")]
+    pub(crate) fn runs(&self) -> u32 {
+        self.runs
+    }
+}
 
 pub const NO_MEMORY: Memory = Memory {
     ready: false,
@@ -458,7 +468,7 @@ pub fn look(slot: u32, memory: &mut Memory, world: &World) {
     let affords = !crate::roulette::on() || me.metal_income() >= crate::roulette::AIR_INCOME;
     // One for each so many, rounded up.
     let wanted = AA * memory.most as f32;
-    let guns_wanted = (wanted as u32 + (wanted > (wanted as u32) as f32) as u32).min(AA_MOST);
+    let guns_wanted = (wanted as u32 + (wanted > (wanted as u32) as f32) as u32).min(dan::or(1 + fighters / DAN_AA_PER, AA_MOST));
     *seen() = Seen {
         plant_wanted: air && ((memory.ready && affords && plants == 0) || more),
         energy_wanted: air && waiting && bombers < keep && short_of_energy(me),

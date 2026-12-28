@@ -242,6 +242,23 @@ pub fn forget() {
     *party(0) = NO_PARTY;
 }
 
+/// What the match log reads of the party of the pass in hand.
+#[cfg(feature = "matchlog")]
+pub(crate) struct Account {
+    pub out: bool,
+    pub raiders: u32,
+    pub made: u32,
+    pub lost: u32,
+    pub extractors: u32,
+    pub others: u32,
+}
+
+#[cfg(feature = "matchlog")]
+pub(crate) fn account() -> Account {
+    let p = party(0);
+    Account { out: p.out, raiders: p.count() as u32, made: p.made, lost: p.lost, extractors: p.extractors, others: p.others }
+}
+
 /// Whether a unit is one of the player's raiders: the army leaves those alone.
 pub fn holds(slot: u32, unit: Unit) -> bool {
     size() != 0 && party(slot).has(unit)
@@ -606,7 +623,9 @@ pub fn pass(slot: u32, wave: &army::Memory, world: &World, now: u32) {
     let goes = |def: Def| if world.split { terrain::crosses(def) } else { !def.flies() };
     let based = |unit: &Unit| cells(unit.cell(), world.home) <= ENLIST;
     let resting = dan::on() && p.lost_at.is_some_and(|at| now.wrapping_sub(at) < DAN_REST);
-    while p.count() < size() && !resting {
+    // (Dan: no more than a third of what he has, or his waves would never have the units to leave with.)
+    let most = if dan::on() && !dan::scouting() { size().min((me.units().filter(|u| army::is_fighter(u.def()) && !u.unfinished()).count() / 3).max(1)) } else { size() };
+    while p.count() < most && !resting {
         let mut best: Option<(f32, Unit)> = None;
         // Air arm: but not from the bombers it keeps where the land is split (`air::keeps`).
         let kept = |unit: &Unit| world.split && crate::air::keeps(unit.def(), world);
@@ -655,7 +674,7 @@ pub fn pass(slot: u32, wave: &army::Memory, world: &World, now: u32) {
             field.add(Threat { unit: None, pos, reach: commander_reach(def) + MARGIN + GUESS, power: None });
         }
     }
-    if dan::on() {
+    if dan::scouting() {
         return scouts(p, field, slot, world, now);
     }
     // The enemy commander that the targets are chosen far from: with `Level::fog`, where it is taken to be.
@@ -724,10 +743,10 @@ pub fn pass(slot: u32, wave: &army::Memory, world: &World, now: u32) {
 /// Whether Dan is short of a scout: a factory makes a fast and cheap one then (`plan::produce`).
 pub fn scout_wanted(slot: u32, now: u32) -> bool {
     let p = party(slot);
-    dan::on() && p.count() < size() && p.lost_at.is_none_or(|at| now.wrapping_sub(at) >= DAN_REST / 2)
+    dan::on() && p.count() < size().min(LEAST) && p.lost_at.is_none_or(|at| now.wrapping_sub(at) >= DAN_REST / 2)
 }
 
-/// Dan's raiders raid nobody: each goes its own way to look, where nothing of his has looked for a while, near the enemy he goes for
+/// Dan's raiders raid nobody in the first minutes (`dan::scouting`): each goes its own way to look, where nothing of his has looked for a while, near the enemy he goes for
 /// first (`sight::look_point`), by a way clear of what is known to be dangerous. So his army knows what to go for and which way
 /// round, and he which side an attack comes from. While an enemy is known to be at the base they keep on looking: they are no
 /// fighters.

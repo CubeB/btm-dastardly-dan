@@ -1,4 +1,5 @@
-//! Fighting units that cover the constructors at work away from the base. A part of the army.
+//! Fighting units that cover the constructors at work away from the base, and the extractors there that no gun tower covers
+//! (`SENTRIES`): a unit that waits for the next wave does it for nothing. A part of the army.
 //!
 //! Nothing is kept of it: at each pass the units that are near such a constructor and have nothing to do are told off
 //! to it anew, the nearest first, so that the same ones stay with it while it works there and go with it when it goes
@@ -13,8 +14,12 @@ use crate::{sight, terrain};
 
 /// The fighting units that go with one constructor (0: none do), and with all of a player's.
 const EACH: usize = knob!("ESCORTS", 2) as usize;
-const MOST: usize = 4;
+const MOST: usize = 8;
 const ALL: usize = knob!("ESCORTS_MOST", 3) as usize;
+/// The extractors with a unit each, for Dan and for the others, and how near one a gun tower covers it, in cells.
+const SENTRIES: usize = knob!("SENTRIES", 2) as usize;
+const DAN_SENTRIES: usize = knob!("DAN_SENTRIES", 3) as usize;
+const COVERED: i32 = 14;
 /// How far from the constructor they may be, in cells.
 const NEAR: i32 = knob!("ESCORT_NEAR", 40) as i32;
 /// They stay within this many cells of it.
@@ -53,6 +58,21 @@ pub fn assign<I: Iterator<Item = Unit>>(slot: u32, world: &World, idle: impl Fn(
             }
             count += 1;
         }
+    }
+    // The bare extractors away from the base, the farthest out first: the cheapest unit that is near.
+    let me = Player::of_slot(slot);
+    let guns = |at: Cell| me.units().any(|u| plan::guard::is_gun(u.def()) && distance(u.cell(), at) <= COVERED);
+    let bare = |u: &Unit| u.def().extracts_metal() && !u.unfinished() && distance(u.cell(), world.home) > plan::guard::BASE_OUT && !guns(u.cell());
+    for _ in 0..crate::dan::or(DAN_SENTRIES, SENTRIES).min(MOST - count) {
+        let kept = |e: Unit| found.pairs.iter().flatten().any(|&(_, by)| distance(by.cell(), e.cell()) <= COVERED);
+        let Some(extractor) = me.units().filter(|u| bare(u) && !kept(*u)).max_by_key(|u| distance(u.cell(), world.home)) else { break };
+        let at = extractor.cell();
+        let fits = |u: &Unit| !u.def().flies() && distance(u.cell(), at) <= 2 * NEAR && found.with(*u).is_none() && terrain::joined(u.cell(), at);
+        let Some(unit) = idle().filter(fits).min_by_key(|u| (distance(u.cell(), at) > BY, u.def().metal_cost() as i32)) else { break };
+        if let Some(pair) = found.pairs.get_mut(count) {
+            *pair = Some((unit, extractor));
+        }
+        count += 1;
     }
     found
 }

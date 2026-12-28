@@ -67,8 +67,8 @@ const HOLD_NEAR: i32 = 5;
 const GUARDS: usize = 64;
 
 // Dan's numbers for the same (`dan.rs`): more stays at home, a wave leaves for less risk and comes home sooner.
-const DAN_GARRISON: u32 = knob!("DAN_GARRISON", 4) as u32;
-const DAN_GARRISON_SHARE: f32 = knob!("DAN_GARRISON_SHARE", 0.25);
+const DAN_GARRISON: u32 = knob!("DAN_GARRISON", 0) as u32;
+const DAN_GARRISON_SHARE: f32 = knob!("DAN_GARRISON_SHARE", 0.1);
 const DAN_WAVE_ODDS: f32 = knob!("DAN_WAVE_ODDS", 1.4);
 const DAN_FAILED: f32 = knob!("DAN_FAILED", 0.6);
 /// So many tenths of a wave are at a stop of its way before it goes on.
@@ -209,7 +209,7 @@ pub fn guard<I: Iterator<Item = Unit>>(world: &World, memory: &Memory, base: &Ba
     }
     let needed = (dan::or(DAN_GARRISON_SHARE, GARRISON_SHARE) * base.army).max(if full { 0.0 } else { base.gathered });
     let mut strength = 0.0;
-    while guard.count < GUARDS && ((guard.count as u32) < dan::or(DAN_GARRISON, GARRISON) || strength < needed) {
+    while guard.count < GUARDS && ((guard.count as u32) < dan::or(DAN_GARRISON + crate::wiles::growth(10, 3), GARRISON) || strength < needed) {
         let left = army().filter(|u| !memory.in_wave(*u) && !guard.has(*u) && distance(u.cell(), world.home) <= DEFEND);
         let Some(next) = left.min_by_key(|u| (goes(u.def()), distance(u.cell(), world.home))) else { break };
         guard.units[guard.count] = next.number() as u16;

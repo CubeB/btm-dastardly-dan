@@ -1,14 +1,15 @@
 {
   "format": 1,
   "name": "Dastardly Dan",
-  "version": "2.1",
+  "version": "2.2",
   "description": "A computer player with a personality. Dastardly Dan plays in dark purple, his commander wears a crooked top hat, and he turtles behind towers, moves up to the second tier and goes for whoever is doing best. Hit his commander and the hat flies off to shoot back.",
   "readme": "README.md",
   "requires": {"hooks": 1, "layout": 1, "lua": 1, "client_lua": 1},
   "parts": [
-    {"kind": "module", "name": "ai_plus.wasm", "digest": "b6819f1c4a7fdb57003d6a7525d491c4a980bfac42015d81bdeefb0de1295f4d", "fuel_budget": 500000000, "imports": ["FindMod", "Self", "Send", "Store", "StoreSize", "StoreWrite"]},
+    {"kind": "module", "name": "ai_plus.wasm", "digest": "557839c2a02ae7b4472d09bf0715541d9701dde7e8e737e227e3a253f724e0a7", "fuel_budget": 500000000, "imports": ["FindMod", "Self", "Send", "Store", "StoreSize", "StoreWrite"]},
     {"kind": "lua", "name": "hats.lua", "digest": "3cb58b8f453ce4f556a7fc3e257ec3e88e03d288b8fe1f552f7b8251e46ef94e"},
-    {"kind": "lua", "name": "talk.lua", "digest": "4c5f979c5315f7f67c627ec7e15395985754a2c23f019177123bde6db4abd7f7"},
+    {"kind": "lua", "name": "capture.lua", "digest": "23788324202c652c90a35ab0a1b5475fdb79bd52efa30ba7c9563c09e5e31ebe"},
+    {"kind": "lua", "name": "talk.lua", "digest": "352c8a7de54a38bd08a6f3ae387463eae86e75f36157e87cf470d82492f36374"},
     {"kind": "lua", "name": "colour.lua", "digest": "a0b45a7cc0d90e5545999602482ccac8af9f412ef8881be30e3703d57f94082f", "synced": false},
     {"kind": "lua", "name": "chat.lua", "digest": "6c4217526e61620140d6d6f85941080ccf64c45657c35331b7ab0ed7bcf89e42", "synced": false},
     {"kind": "data", "path": "units/armdnhat.fbi", "digest": "f66f688da09100a662c088c60b244d072cdde64c57b67d002dd5e9fcb9058b3c"},
@@ -16,7 +17,27 @@
     {"kind": "data", "path": "objects3d/armdnhat.3do", "digest": "27182ceabf050b5d3b56c0e8ac6beef433c28d82ec03a8fc41c96b0343f1b285"},
     {"kind": "data", "path": "objects3d/cordnhat.3do", "digest": "23b1b7bb1183ed881373c353b34bd1145874403534d414b580a4df9974397c8d"},
     {"kind": "data", "path": "scripts/armdnhat.cob", "digest": "f922e6ef4077c95a40f86e33b59cebda14716e7fa9548ef10b33f8a49eb1397f"},
-    {"kind": "data", "path": "scripts/cordnhat.cob", "digest": "f922e6ef4077c95a40f86e33b59cebda14716e7fa9548ef10b33f8a49eb1397f"}
+    {"kind": "data", "path": "scripts/cordnhat.cob", "digest": "f922e6ef4077c95a40f86e33b59cebda14716e7fa9548ef10b33f8a49eb1397f"},
+    {"kind": "data", "path": "units/armdnlab.fbi", "digest": "1f212d22504faf97b477f4af673fc191e506b2515439e78be89e1a2c706dc511"},
+    {"kind": "data", "path": "scripts/armdnlab.cob", "digest": "569a961852faa8b7f9834c2dad48fb6f1a061bcbfcec228051ac00dd94642121"},
+    {"kind": "data", "path": "units/armdnavp.fbi", "digest": "9a26e9cba389c7dbb1526290ff087d6d0e8d04d5f7f85575c181970ea7afc3f3"},
+    {"kind": "data", "path": "scripts/armdnavp.cob", "digest": "569a961852faa8b7f9834c2dad48fb6f1a061bcbfcec228051ac00dd94642121"},
+    {"kind": "data", "path": "units/armdnsol.fbi", "digest": "952d2aa9a9c202f00259226fec65507bd784a58ce42d383e4e061bd088eacedf"},
+    {"kind": "data", "path": "scripts/armdnsol.cob", "digest": "569a961852faa8b7f9834c2dad48fb6f1a061bcbfcec228051ac00dd94642121"},
+    {"kind": "data", "path": "units/armdnllt.fbi", "digest": "4764f1e48fc24312c75fe6090368b09bb7b6698492bda45006a340baa9088782"},
+    {"kind": "data", "path": "scripts/armdnllt.cob", "digest": "569a961852faa8b7f9834c2dad48fb6f1a061bcbfcec228051ac00dd94642121"},
+    {"kind": "data", "path": "units/armdnfus.fbi", "digest": "8867df0c7d27d99de7fed1d819bf26529a6166d35d7f9e1dcda0497fcbc090bc"},
+    {"kind": "data", "path": "scripts/armdnfus.cob", "digest": "569a961852faa8b7f9834c2dad48fb6f1a061bcbfcec228051ac00dd94642121"},
+    {"kind": "data", "path": "units/cordnlab.fbi", "digest": "e4ca870a7b547c6d34e1f161dd03720846587c713c91acdba39a6f0026da902b"},
+    {"kind": "data", "path": "scripts/cordnlab.cob", "digest": "569a961852faa8b7f9834c2dad48fb6f1a061bcbfcec228051ac00dd94642121"},
+    {"kind": "data", "path": "units/cordnavp.fbi", "digest": "e1154967fe581a418de1fa871a47289de3c6bd0b44c39a717267c242dd54bac1"},
+    {"kind": "data", "path": "scripts/cordnavp.cob", "digest": "569a961852faa8b7f9834c2dad48fb6f1a061bcbfcec228051ac00dd94642121"},
+    {"kind": "data", "path": "units/cordnsol.fbi", "digest": "651a8e3678e38ff9a5be2cb477744f1a07557d5beec92e2245cec2035f8ce400"},
+    {"kind": "data", "path": "scripts/cordnsol.cob", "digest": "569a961852faa8b7f9834c2dad48fb6f1a061bcbfcec228051ac00dd94642121"},
+    {"kind": "data", "path": "units/cordnllt.fbi", "digest": "79bb1eb713906cf26eb6db229d3e4589f1c8f50d74e73ae2b4d13da078d18504"},
+    {"kind": "data", "path": "scripts/cordnllt.cob", "digest": "569a961852faa8b7f9834c2dad48fb6f1a061bcbfcec228051ac00dd94642121"},
+    {"kind": "data", "path": "units/cordnfus.fbi", "digest": "751d44ad2ccb37212858380ed5ddef6521d9a6986ed2e93f905414cd3f037a87"},
+    {"kind": "data", "path": "scripts/cordnfus.cob", "digest": "569a961852faa8b7f9834c2dad48fb6f1a061bcbfcec228051ac00dd94642121"}
   ],
   "hooks": [
     {"hook": "ComputerTurn", "part": "ai_plus.wasm", "export": "computer_turn"},
@@ -25,6 +46,8 @@
     {"hook": "UnitCreated", "part": "hats.lua"},
     {"hook": "UnitDamaged", "part": "hats.lua"},
     {"hook": "UnitDestroyed", "part": "hats.lua"},
+    {"hook": "DamageAmount", "part": "capture.lua"},
+    {"hook": "UnitDestroyed", "part": "capture.lua"},
     {"hook": "GameFrame", "part": "talk.lua"},
     {"hook": "UnitCreated", "part": "talk.lua"},
     {"hook": "UnitFinished", "part": "talk.lua"},
@@ -39,6 +62,6 @@
     {"name": "fair", "title": "Dastardly Dan (Fair)"},
     {"name": "hard", "title": "Dastardly Dan (Hard)"}
   ],
-  "sends": [288, 289, 352, 96, 99, 356, 357, 363, 391, 392, 395],
-  "store": 184576
+  "sends": [2, 192, 288, 289, 352, 353, 96, 99, 356, 357, 363, 391, 392, 395],
+  "store": 187136
 }

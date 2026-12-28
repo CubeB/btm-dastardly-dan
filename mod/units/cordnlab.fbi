@@ -1,0 +1,37 @@
+[UNITINFO]
+	{
+	UnitName=CORDNLAB;
+	Version=1;
+	Side=CORE;
+	Objectname=CORLAB;
+	Designation=DD;
+	Name=Kbot Lab;
+	Description=Produces Kbots;
+	Copyright=Copyright 1997 Humongous Entertainment. All rights reserved.;
+	UnitNumber=9878;
+	Category=CORE PLANT NOWEAPON NOTAIR NOTSUB;
+	TEDClass=PLANT;
+	FootprintX=6;
+	FootprintZ=6;
+	YardMap=o;
+	MaxSlope=10;
+	MaxWaterDepth=0;
+	BMcode=0;
+	ThreeD=1;
+	ZBuffer=1;
+	Scale=1;
+	BuildCostMetal=60;
+	BuildCostEnergy=300;
+	BuildTime=900;
+	MaxDamage=400;
+	SightDistance=120;
+	RadarDistance=0;
+	canmove=0;
+	canstop=0;
+	canattack=0;
+	Builder=0;
+	EnergyMake=0;
+	EnergyUse=0;
+	ExplodeAs=SMALL_BUILDINGEX;
+	SelfDestructAs=SMALL_BUILDING;
+	}

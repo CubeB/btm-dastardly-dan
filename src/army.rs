@@ -75,10 +75,16 @@ pub(crate) const RALLY_NEAR: i32 = 6;
 /// An enemy fighting unit this near the base is gone for, in cells.
 pub(crate) const DEFEND: i32 = 56;
 
-// Dan's numbers for the same (`dan.rs`): large waves, that leave late and only for what they are clearly stronger than.
-const DAN_WAVE: u32 = crate::knob::knob!("DAN_WAVE", 9) as u32;
-const DAN_LEAST: u32 = crate::knob::knob!("DAN_LEAST", 6) as u32;
-const DAN_PATIENCE: u32 = crate::knob::knob!("DAN_PATIENCE", 3600) as u32;
+// Dan's numbers for the same (`dan.rs`): waves that leave early and often, but only for what they are clearly stronger than.
+const DAN_WAVE: u32 = crate::knob::knob!("DAN_WAVE", 3) as u32;
+const DAN_LEAST: u32 = crate::knob::knob!("DAN_LEAST", 2) as u32;
+/// They grow by one for every so many minutes, to so many, and those that leave after `DAN_PATIENCE` by one for twice as many.
+const DAN_WAVE_GROWS: u32 = crate::knob::knob!("DAN_WAVE_GROWS", 6) as u32;
+const DAN_WAVE_GROWN: u32 = crate::knob::knob!("DAN_WAVE_GROWN", 7) as u32;
+const DAN_PATIENCE: u32 = crate::knob::knob!("DAN_PATIENCE", 1800) as u32;
+/// Waves are larger the longer the match lasts, everyone's: one unit more for every so many minutes, to so many.
+const WAVE_GROWS: u32 = crate::knob::knob!("WAVE_GROWS", 4) as u32;
+const WAVE_GROWN: u32 = crate::knob::knob!("WAVE_GROWN", 8) as u32;
 /// A unit of this much metal, one of the second tier, counts for two in his waves.
 const DAN_HEAVY: f32 = crate::knob::knob!("DAN_HEAVY", 280);
 const DAN_ODDS: f32 = crate::knob::knob!("DAN_ODDS", 2.0);
@@ -86,11 +92,11 @@ const DAN_ODDS: f32 = crate::knob::knob!("DAN_ODDS", 2.0);
 const DAN_FULL: u32 = crate::knob::knob!("DAN_FULL", 12) as u32;
 
 fn wave_size() -> u32 {
-    dan::or(DAN_WAVE, WAVE_SIZE)
+    dan::or(DAN_WAVE, WAVE_SIZE) + crate::wiles::growth(dan::or(DAN_WAVE_GROWS, WAVE_GROWS), dan::or(DAN_WAVE_GROWN, WAVE_GROWN))
 }
 
 pub(crate) fn wave_least() -> u32 {
-    dan::or(DAN_LEAST, WAVE_LEAST)
+    dan::or(DAN_LEAST, WAVE_LEAST) + crate::wiles::growth(2 * dan::or(DAN_WAVE_GROWS, WAVE_GROWS), dan::or(DAN_WAVE_GROWN, WAVE_GROWN) / 2)
 }
 
 /// How many a unit counts for in the size of a wave.
@@ -201,6 +207,34 @@ impl Memory {
         let n = unit.number() as usize % MARKS;
         self.wave[n / 32] |= 1 << (n % 32);
     }
+}
+
+/// What the match log reads of the army's account.
+#[cfg(feature = "matchlog")]
+pub(crate) struct Account {
+    pub attacking: bool,
+    pub striking: bool,
+    pub stuck: bool,
+    pub regroup: bool,
+    pub gave_up_at: Option<u32>,
+    pub peak: u32,
+}
+
+impl Memory {
+    #[cfg(feature = "matchlog")]
+    pub(crate) fn account(&self) -> Account {
+        let &Memory { attacking, striking, stuck, regroup, gave_up_at, peak, .. } = self;
+        Account { attacking, striking, stuck, regroup, gave_up_at, peak }
+    }
+}
+
+/// Whether a unit is of a player's wave, by the player's kept state at `state` (`keep::player_state`).
+#[cfg(feature = "matchlog")]
+pub(crate) fn kept_in_wave(state: *const u8, unit: Unit) -> bool {
+    let n = unit.number() as usize % MARKS;
+    let at = core::mem::offset_of!(crate::PlayerState, army) + core::mem::offset_of!(Memory, wave) + n / 32 * 4;
+    // SAFETY: a word of the wave's marks, inside the kept state.
+    unsafe { core::ptr::read_unaligned(state.add(at).cast::<u32>()) & (1 << (n % 32)) != 0 }
 }
 
 pub(crate) fn is_fighter(def: Def) -> bool {
@@ -674,9 +708,10 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
     // Dan: with a full store too he waits for a large army.
     let full = wave::LOOKS && wave::full(me) && (!dan::on() || base.units >= DAN_FULL);
     let guard = if wave::GARRISON > 0 { wave::guard(world, memory, &base, full, goes, army) } else { wave::NO_GUARD };
-    let stays = |unit: Unit| guard.has(unit) || (HOMEWARD && distance(unit.cell(), world.home) > DEFEND);
     // Escort: units that wait for the next wave cover the constructors at work near them, away from the base.
     let escorts = crate::escort::assign(slot, world, || army().filter(|u| !memory.in_wave(*u) && !guard.has(*u)));
+    // (Those are out there for no wave that comes home, and go with the next.)
+    let stays = |unit: Unit| guard.has(unit) || (HOMEWARD && distance(unit.cell(), world.home) > DEFEND && escorts.with(unit).is_none());
     // The wave has a target of its own, and another when that is gone; with none that it is strong enough for it comes
     // home (`aimless`), but with the metal store full it goes on all the same.
     let mut aimless = false;
@@ -752,6 +787,8 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
         let called = (worn || losing || failing || aimless || (SPENT_HOME && wave < WAVE_SPENT)) && !memory.striking || called_back;
         if wave < WAVE_SPENT || called {
             ended = true;
+            #[cfg(feature = "log")]
+            game::note_wave(slot, -(wave as i32) - 1, None);
             if called {
                 home = Some(*memory);
             }
@@ -782,6 +819,30 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
         && now.wrapping_sub(memory.since) < RETURN_WAIT
         && army().any(|u| goes(u.def()) && !memory.in_wave(u) && escorts.with(u).is_none() && distance(u.cell(), world.home) > DEFEND);
     let mut leaves = !memory.attacking && !ended && !losing && !shut && !returning && (ready >= wave_size() || (ready >= wave_least() && now.wrapping_sub(memory.since) >= dan::or(DAN_PATIENCE, PATIENCE)));
+    #[cfg(feature = "log")]
+    if !memory.attacking {
+        let known = sight::enemy(slot).filter(|k| !k.def.mobile());
+        game::why(
+            slot,
+            &[
+                ("a", army().count() as i32),
+                ("r", ready as i32),
+                ("z", wave_size() as i32),
+                ("l", wave_least() as i32),
+                ("w", (now.wrapping_sub(memory.since) / 30) as i32),
+                ("g", army().filter(|u| guard.has(*u)).count() as i32),
+                ("f", army().filter(|u| distance(u.cell(), world.home) > DEFEND).count() as i32),
+                ("d", me.units().filter(|u| crate::raid::holds(slot, *u)).count() as i32),
+                ("s", shut as i32 + 2 * base.attacked() as i32),
+                ("b", returning as i32),
+                ("o", losing as i32),
+                ("p", fresh as i32),
+                ("k", known.count() as i32),
+                ("y", sight::enemy(slot).filter(|k| !k.def.mobile() && dan::hunts(k.unit.owner())).count() as i32),
+                ("v", leaves as i32),
+            ],
+        );
+    }
     // A wave leaves for what it is strong enough for, or whatever the odds when the metal store is full.
     if wave::WAVE_ODDS > 0.0 && leaves {
         let lead = army().filter(|u| goes(u.def()) && !stays(*u)).min_by_key(|u| distance(u.cell(), rally));
@@ -791,6 +852,8 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
         memory.set_goal(goal.or(Some(nearest_target)));
     }
     if leaves {
+        #[cfg(feature = "log")]
+        game::note_wave(slot, all as i32, memory.goal(slot));
         wave::event(wave::LEFT, 0);
         dan::leaves(slot);
         memory.attacking = true;

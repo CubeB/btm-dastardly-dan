@@ -32,13 +32,13 @@ pub fn on() -> bool {
 // with fewer extractors and less metal coming in than the others would want first. (Whether that wins matches is not why: it
 // is how he plays.)
 const DAN_TOWERS: u32 = knob!("DAN_TIER2_TOWERS", 2) as u32;
-const DAN_EXTRACTORS: u32 = knob!("DAN_TIER2_EXTRACTORS", 4) as u32;
-const DAN_INCOME: f32 = knob!("DAN_TIER2_INCOME", 4);
-const DAN_FIGHTERS: u32 = knob!("DAN_TIER2_FIGHTERS", 3) as u32;
+const DAN_EXTRACTORS: u32 = knob!("DAN_TIER2_EXTRACTORS", 5) as u32;
+const DAN_INCOME: f32 = knob!("DAN_TIER2_INCOME", 6);
+const DAN_FIGHTERS: u32 = knob!("DAN_TIER2_FIGHTERS", 7) as u32;
 const DAN_CALM: u32 = knob!("DAN_TIER2_CALM", 10) as u32;
 /// The share of the metal for his advanced factory and its first constructor, and for what that one builds later: from then on the
 /// factory makes his army.
-const DAN_FIRST: f32 = knob!("DAN_TIER2_FIRST", 0.75);
+const DAN_FIRST: f32 = knob!("DAN_TIER2_FIRST", 0.55);
 const DAN_LATER: f32 = knob!("DAN_TIER2_LATER", 0.45);
 /// The gun towers that only his advanced constructor builds: one first, another for every so many better extractors, and the most.
 /// One costs no more than the metal of so many seconds.
@@ -55,7 +55,14 @@ const DAN_GUN_OUT: i32 = knob!("DAN_GUN_OUT", 16) as i32;
 /// With so many fighting units at home the first tier's factories leave the metal to the second's, unless this share of the store is
 /// full.
 const DAN_HOME: u32 = knob!("DAN_TIER2_HOME", 3) as u32;
+/// And one more for every minute of the match, to so many.
+const DAN_HOME_MOST: u32 = knob!("DAN_TIER2_HOME_MOST", 14) as u32;
 const DAN_SPARE: f32 = 0.5;
+/// With so much metal a second he builds a second advanced factory, of the other sort.
+const DAN_SECOND: f32 = knob!("DAN_TIER2_SECOND", 12);
+/// Of two advanced factories he takes the one that makes more sorts of odd units (`wiles::oddities`), when it costs no more than
+/// this share more for each.
+const DAN_ODD: f32 = knob!("DAN_TIER2_ODD", 0.08);
 
 /// The share of the metal made that is the second tier's while it builds.
 fn share() -> f32 {
@@ -244,14 +251,20 @@ fn makes_advanced(def: Def) -> Option<u32> {
 
 /// The advanced factory a builder of a type can build: the one that costs least together with its constructor.
 fn factory_of(def: Def) -> Option<u32> {
+    factory_but(def, None)
+}
+
+/// The same, of those that are not of a type the player has.
+fn factory_but(def: Def, have: Option<u32>) -> Option<u32> {
     let mut best: Option<(u32, f32)> = None;
     for kind in def.builds() {
         let factory = Def::of_kind(kind);
-        if factory.needs_water() {
+        if factory.needs_water() || have == Some(kind) {
             continue;
         }
         let Some(made) = makes_advanced(factory) else { continue };
         let cost = factory.metal_cost() + Def::of_kind(made).metal_cost();
+        let cost = if dan::on() { cost * (1.0 - DAN_ODD * crate::wiles::oddities(factory).min(8) as f32) } else { cost };
         if best.is_none_or(|(_, least)| cost < least) {
             best = Some((kind, cost));
         }
@@ -369,6 +382,13 @@ pub fn factory(builder: Unit, player: Player, memory: &mut super::Memory, c: &Ce
     }
     let found = seen();
     // Dan's advanced factory makes his army too: he builds it again with its constructor still there.
+    if let Some(first) = found.factory.filter(|f| dan::on() && !f.unfinished() && !found.ordered && found.project.is_none()) {
+        let one = player.units().filter(|u| makes_advanced(u.def()).is_some()).count() == 1;
+        let rich = memory.tier.income >= DAN_SECOND && c.fighters >= DAN_HOME + 3 && ready(memory, c, world, now);
+        if let Some(kind) = factory_but(builder.def(), Some(first.kind())).filter(|_| one && rich) {
+            return build_at_base(builder, kind, Want::Factory, player, memory, world, now);
+        }
+    }
     if found.factory.is_some() || (found.constructors > 0 && !dan::on()) || found.ordered || !ready(memory, c, world, now) {
         return false;
     }
@@ -472,7 +492,7 @@ pub fn yields(factory: Unit, player: Player, fighters: u32) -> bool {
         return false;
     }
     let found = seen();
-    found.factory.is_some_and(|f| !f.unfinished()) && found.quiet && fighters >= DAN_HOME && player.metal() < DAN_SPARE * player.metal_capacity()
+    found.factory.is_some_and(|f| !f.unfinished()) && found.quiet && fighters >= DAN_HOME + crate::wiles::minutes().min(DAN_HOME_MOST) && player.metal() < DAN_SPARE * player.metal_capacity()
 }
 
 /// The end of the plan's pass: the second tier's account of the metal, and work for the advanced constructor.

@@ -13,6 +13,10 @@ crate-type = ["cdylib"]
 log = []
 # The edition for btm 0.4 and 0.5 (mod-0.5).
 settings = []
+# The match log (src/matchlog.rs), for a mod.json that has the setting `match_log` and the log's hooks.
+matchlog = []
+# AI Plus, the other mod of this source (github.com/CubeB/btm-ai).
+plus = []
 
 [profile.release]
 panic = "abort"

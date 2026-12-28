@@ -109,6 +109,15 @@ do
   assert(at <= 129, "too many lines")
 end
 
+-- What he calls a player: a person by the name they play under. The game calls each computer player by its side alone, so of those
+-- he says which one it is, by its place in the match.
+local function called(player)
+  if not player then return end
+  local name = Read.player(player, "name")
+  if Read.player(player, "controller") == 2 and (not name or name == "Arm" or name == "Core") then return "Computer " .. player + 1 end
+  return name
+end
+
 -- Dan, as `player`, says something of a kind, if he may and has a line left. Gives whether he did.
 local function say(player, kind, target, before)
   local i, tick = number[kind], Game.tick()
@@ -117,8 +126,7 @@ local function say(player, kind, target, before)
   -- a new target counts as one kind, whether he named one before or not
   local since = (kind == "target" or kind == "another") and math.max(s.last[number.target], s.last[number.another]) or s.last[i]
   if since > 0 and tick - since < (KINDS[i][2] or 0) * MINUTE then return false end
-  local function name(p) return p and Read.player(p, "name") end
-  if before and name(before) == name(target) then return false end
+  if before and called(before) == called(target) then return false end
   local left = {}
   for n, line in ipairs(LINES[kind] or {}) do
     if not s.said[first[i] + n - 1] and (target or not line:find("NAME", 1, true)) then left[#left + 1] = n end
@@ -126,7 +134,7 @@ local function say(player, kind, target, before)
   if #left == 0 then return false end
   local n = left[math.random(#left)]
   s.said[first[i] + n - 1], s.last[i] = true, tick
-  s.count, s.tick, s.player, s.text = s.count + 1, tick, player, named(LINES[kind][n], name(target), name(before))
+  s.count, s.tick, s.player, s.text = s.count + 1, tick, player, named(LINES[kind][n], called(target), called(before))
   save()
   return true
 end

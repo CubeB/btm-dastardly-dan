@@ -64,6 +64,8 @@ const SECOND: f32 = knob!("POST_SECOND", 3);
 const EXTRACTOR_SECONDS: f32 = knob!("POST_SECONDS", 120);
 /// Each raid on a post adds this many times its worth.
 const RAIDED: f32 = knob!("POST_RAIDED", 2);
+/// A factory of this much metal is of the second tier.
+const DEAR: f32 = knob!("POST_DEAR", 1500);
 /// A building more than this many cells from the middle of the base is outside it: the towers in front of the base
 /// stand 14 cells out, or just beyond its buildings but no farther than this (`wall`), and reach 19.
 pub const BASE_OUT: i32 = knob!("BASE_OUT", 28) as i32;
@@ -212,6 +214,10 @@ impl Memory {
         if tower {
             self.lost += def.metal_cost();
         }
+        // (To aircraft too.)
+        if def.extracts_metal() {
+            crate::wiles::lost_extractor(slot, at, now);
+        }
         let near = |flies: bool| {
             let there = move |k: &sight::Known| k.def.mobile() && k.def.armed() && k.fresh() && k.def.flies() == flies && distance(k.cell, at) <= DANGER;
             sight::enemy(slot).filter(there).min_by_key(|k| distance(k.cell, at)).map(|k| k.cell)
@@ -267,8 +273,15 @@ impl Memory {
         let outside = OUTPOSTS.then(|| self.best(builder, player, world, true, now)).flatten();
         outside.or_else(|| {
             let guns = |outside: bool| player.units().filter(|u| is_gun(u.def()) && (distance(u.cell(), world.home) > BASE_OUT) == outside).count() as u32;
-            (BASE_POSTS && guns(false) < base_most().min(if OUTPOSTS { guns(true) + dan::or(DAN_LEAD, BASE_LEAD) } else { base_most() })).then(|| self.best(builder, player, world, false, now)).flatten()
+            (BASE_POSTS && self.bare(player, world).is_some() || BASE_POSTS && guns(false) < base_most().min(if OUTPOSTS { guns(true) + dan::or(DAN_LEAD, BASE_LEAD) } else { base_most() })).then(|| self.best(builder, player, world, false, now)).flatten()
         })
+    }
+
+    /// A factory of the second tier in the base, finished or not, that no gun tower covers: a quarter of all the metal so far.
+    /// Its tower comes before those of the other posts, and is not weighed against their share of the metal.
+    fn bare(&self, player: Player, world: &World) -> Option<Unit> {
+        let dear = |u: &Unit| !u.def().mobile() && u.def().is_builder() && u.def().metal_cost() >= DEAR && distance(u.cell(), world.home) <= BASE_OUT;
+        player.units().filter(dear).find(|u| self.guns_near(u.cell(), player) == 0)
     }
 
     fn best(&self, builder: Unit, player: Player, world: &World, outside: bool, now: u32) -> Option<(Cell, Cell)> {
@@ -298,7 +311,8 @@ impl Memory {
             }
             let wanted = 1 + (worth >= SECOND * post_worth()) as u32;
             let have = self.guns_near(at, player);
-            let rating = worth / (1 + have) as f32 * 64.0 / (64 + walk) as f32;
+            let bare = !outside && have == 0 && middle.def().is_builder() && middle.def().metal_cost() >= DEAR;
+            let rating = worth / (1 + have) as f32 * 64.0 / (64 + walk) as f32 * if bare { 8.0 } else { 1.0 };
             if have < wanted && best.is_none_or(|(r, _)| rating > r) && self.safe(at, slot, now) {
                 best = Some((rating, at));
             }
@@ -353,7 +367,7 @@ fn build_tower(builder: Unit, player: Player, memory: &mut super::Memory, world:
     let rated = |kind: u32| rate(Def::of_kind(kind), kind, Want::Tower, player, world);
     let Some(kind) = guns.max_by(|&a, &b| rated(a).total_cmp(&rated(b))) else { return false };
     let def = Def::of_kind(kind);
-    if !memory.guard.metal_for(def.metal_cost(), player, now) {
+    if !memory.guard.metal_for(def.metal_cost(), player, now) && memory.guard.bare(player, world).is_none() {
         return false;
     }
     let Some((middle, around)) = memory.guard.post(builder, player, world, now) else { return false };

@@ -4,14 +4,26 @@ A computer player with a personality. Whatever side he plays, he is dark purple,
 
 ## How he plays
 
-- **He turtles.** He puts up gun towers early, keeps part of his army at home, and keeps his commander in his base.
-- **He goes up to the second tier as soon as his base is defended**: an advanced factory, better extractors, heavy guns and flak,
-  and second-tier units in his army.
-- **He goes for whoever is doing best**: the enemy with the most units, income and kills. When someone else gets clearly ahead he
-  turns on them instead. He leaves the others alone unless they come to him.
-- **He picks what is worth the most**, such as factories and good extractors, and sends his army round the guns he knows of rather
-  than through them.
-- **He scouts.** He knows only what his units and radar have seen, at every level, so he keeps scouts out and puts up a radar tower.
+- **He digs in, and strikes out from there.** Gun towers go up on every side of his base, first where an enemy or something dear is.
+  A tower that was lost is built again with dragon's teeth in front of it.
+- **He goes for whoever is doing best**, and picks what is worth the most, round the guns he knows of rather than through them. When
+  he has sent nobody out for a while he goes for anyone he is strong enough for.
+- **He likes odd units.** Each of his waves is made of another sort: climbers and units that stun, a swarm of quick ones, those that
+  swim, those that shoot from far away. Walking bombs creep up on what is dear to you, and units that can raise the dead do it with the
+  wrecks round his base.
+- **He raids.** After the first minutes a small party goes for whatever nobody guards.
+- **He scouts.** He knows only what his units and radar have seen, at every level.
+- **He goes up to the second tier** once his base is defended.
+
+## His tricks
+
+| Trick | What limits it |
+| --- | --- |
+| **His raiders go cloaked** | at most five cheap units, for a minute, and then not for a minute and a half. It costs him energy each second, and ends for all of them once one is near an armed enemy or has its target in reach |
+| **His construction units capture**, as commanders do | only what can't shoot and nothing guards, two at once, and it takes twice as long as a commander takes |
+| **False bases** | a factory, solar collectors, towers and a fusion reactor that only look like it. They cost a fraction, fall at once and give next to nothing |
+| **Decoy commanders**, hat and all | up to three, one at a time. They cost him 150 metal and 1,000 energy each and do a third of the damage |
+| **A second base** | from the eighth minute on, when he can afford one. When the first is about to fall, an air transport flies his commander there, and home again when it is quiet. Shoot it down and he has a problem |
 
 ## The hat
 
@@ -42,7 +54,8 @@ Choose Dastardly Dan for a computer player, beside the game's own and those of o
 | Normal | no bombers, and the D-gun only when his commander is in danger |
 | Easy | as Normal, with no D-gun |
 
-He gets no extra metal, energy or units at any level.
+At any level he gets no extra metal or energy. What he makes cheaper than others do is in the table of his tricks: the false bases and the
+decoy commanders.
 
 ## Needs
 

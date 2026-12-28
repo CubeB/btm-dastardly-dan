@@ -54,6 +54,7 @@ fn outside(player: Player, world: &World) -> Cell {
         return world.front;
     }
     let (home, enemy) = (world.home, enemy_base(player.slot(), world));
+    let enemy = if dan::on() && DAN_ROUND { side(player, home, enemy) } else { enemy };
     let (dx, dy) = (enemy.x - home.x, enemy.y - home.y);
     let (far, square) = (dx.abs().max(dy.abs()).max(1), (dx * dx + dy * dy).max(1));
     if dx == 0 && dy == 0 {
@@ -73,6 +74,49 @@ fn outside(player: Player, world: &World) -> Cell {
     let least = distance(home, crate::army::front(home, enemy));
     let out = (reach + WALL_MARGIN).min(WALL_MOST).max(least);
     Cell { x: home.x + dx * out / far, y: home.y + dy * out / far }
+}
+
+/// Whether Dan's gun towers go on every side of his base.
+const DAN_ROUND: bool = knob!("DAN_ROUND", 1) != 0.0;
+/// The metal of a side's buildings that counts as much as the side having an enemy.
+const DAN_DEAR: f32 = knob!("DAN_ROUND_DEAR", 1200);
+
+/// The side of Dan's base that wants a gun tower most: a point far out on it. The nearest enemy's counts three times and that of
+/// each other enemy base he knows of once more, a side counts for what he has built there, and each tower on it takes from that.
+fn side(player: Player, home: Cell, enemy: Cell) -> Cell {
+    const OUT: i32 = 64;
+    let mut best = (0.0, enemy);
+    for (dx, dy) in [(OUT, 0), (45, 45), (0, OUT), (-45, 45), (-OUT, 0), (-45, -45), (0, -OUT), (45, -45)] {
+        // Within an eighth of the round, to either side of the direction.
+        let faces = |at: Cell| {
+            let (x, y) = (at.x - home.x, at.y - home.y);
+            let along = x * dx + y * dy;
+            along > 0 && (x * dy - y * dx).abs() * 5 <= along * 3
+        };
+        let mut want = 0.5 + if faces(enemy) { 3.0 } else { 0.0 };
+        want += sight::enemy(player.slot()).filter(|k| !k.def.mobile() && k.def.is_builder() && faces(k.cell)).count().min(2) as f32 * 0.5;
+        let (mut built, mut guns) = (0.0, 0);
+        for unit in player.units().filter(|u| distance(u.cell(), home) <= BASE_OUT) {
+            let (def, at) = match unit.order().filter(|o| unit.def().mobile() && o.kind() == game::ORDER_BUILD) {
+                Some(order) => (Def::of_kind(order.build_kind()), order.cell()),
+                None => (unit.def(), unit.cell()),
+            };
+            if def.mobile() || !faces(at) {
+                continue;
+            }
+            if is_gun(def) {
+                guns += 1;
+            } else if !def.armed() && !is_tooth(def) && distance(at, home) >= 6 {
+                built += def.metal_cost();
+            }
+        }
+        want += (built / DAN_DEAR).min(3.0);
+        let want = want / (1 + guns) as f32;
+        if want > best.0 {
+            best = (want, Cell { x: home.x + dx, y: home.y + dy });
+        }
+    }
+    best.1
 }
 
 /// Whether a gun tower stands, or is ordered, where one was lost.

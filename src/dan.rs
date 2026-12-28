@@ -1,10 +1,11 @@
 //! Dastardly Dan: a second personality of the same computer player, for the players that the match gives him, or that the setting
 //! `dan` names in a btm that has no such thing (`mod-0.5`).
 //!
-//! Dan turtles. He raids nobody, builds more gun towers than the others and builds them sooner, keeps more of his army at
-//! home, and sends it out only as a large wave that is clearly stronger than what it goes for. And when he goes out, with his
-//! army, his bombers or his ships, it is always for one enemy: the one that is doing best in the match (`choose`). He defends
-//! himself against all of them.
+//! Dan digs in, and strikes out from there. He builds more gun towers than the others, on every side of his base, and builds them
+//! sooner, and keeps more of his army at home. After the first minutes his scouts are a raiding party, that goes for whatever
+//! nobody guards. His waves are clearly stronger than what they go for, each of another sort of odd unit (`wiles`), and they go,
+//! with his bombers and his ships, for one enemy: the one that is doing best in the match (`choose`), or while that one is too
+//! strong for him for whoever is not. He defends himself against all of them.
 //!
 //! What he does otherwise than the others is a number at the place where theirs is, picked with `or`: with no Dan in the match
 //! each is what it was. His hat and his colour are not the AI's: `mod/hats.lua` and `mod/colour.lua`. Who he is, the scripts say, in
@@ -25,10 +26,17 @@ const SECONDS: f32 = knob!("DAN_SECONDS", 120);
 const ENERGY: f32 = knob!("DAN_ENERGY", 2);
 const KILL: f32 = knob!("DAN_KILL", 15);
 
-/// The units he keeps out as scouts (`raid::pass`), and whether he knows of his enemies only what those and the rest have seen,
+/// The units he keeps out as scouts (`raid::pass`), until this second of the match, and as raiders from then on; and whether he knows of his enemies only what those and the rest have seen,
 /// whatever the level.
 const SCOUTS: usize = knob!("DAN_SCOUTS", 2) as usize;
+const RAIDERS: usize = knob!("DAN_RAIDERS", 4) as usize;
+const RAIDS_FROM: u32 = knob!("DAN_RAIDS_FROM", 330) as u32;
 const FOG: bool = knob!("DAN_FOG", 1) != 0.0;
+
+/// Whether his party still only looks.
+pub fn scouting() -> bool {
+    on() && game::ticks() < 30 * RAIDS_FROM
+}
 
 /// Nobody: a player's number is below 10.
 const NOBODY: u32 = u32::MAX;
@@ -39,9 +47,11 @@ struct Pass {
     on: bool,
     /// Whom he goes for.
     prey: u32,
+    /// He goes for anyone (`wiles::restless`).
+    restless: bool,
 }
 
-static mut PASS: Pass = Pass { on: false, prey: NOBODY };
+static mut PASS: Pass = Pass { on: false, prey: NOBODY, restless: false };
 
 /// What is kept for a player: whom Dan goes for, as the player's number + 1.
 #[derive(Clone, Copy)]
@@ -64,7 +74,7 @@ pub fn plays(slot: u32) -> bool {
 /// Begins the pass of a player, that Dan plays or not.
 pub fn begin(on: bool) {
     // SAFETY: as `pass`.
-    unsafe { PASS = Pass { on, prey: NOBODY } }
+    unsafe { PASS = Pass { on, prey: NOBODY, restless: false } }
 }
 
 /// Dan's number for something, or everyone else's.
@@ -76,10 +86,11 @@ pub fn on() -> bool {
     pass().on
 }
 
-/// Whether the player of the pass goes for an enemy: Dan for the one that does best only, and any other for all.
+/// Whether the player of the pass goes for an enemy: Dan for the one that does best only, unless that one has been too strong for
+/// him for a while, and any other for all.
 pub fn hunts(slot: u32) -> bool {
     let pass = pass();
-    !pass.on || pass.prey == slot
+    !pass.on || pass.restless || pass.prey == slot
 }
 
 /// Looks who does best, before all else of the pass.
@@ -89,7 +100,10 @@ pub fn look(slot: u32, memory: &mut Memory) {
     }
     memory.prey = choose(slot, memory.prey.wrapping_sub(1)).map_or(0, |p| p + 1);
     // SAFETY: as `pass`.
-    unsafe { PASS.prey = memory.prey.wrapping_sub(1) }
+    unsafe {
+        PASS.prey = memory.prey.wrapping_sub(1);
+        PASS.restless = crate::wiles::restless(slot, game::ticks());
+    }
     let leads = memory.prey != 0 && standing(Player::of_slot(slot)) > BETTER * standing(Player::of_slot(memory.prey - 1));
     keep::tell(slot, 0, memory.prey as u8);
     keep::tell(slot, 2, leads as u8);
@@ -97,6 +111,7 @@ pub fn look(slot: u32, memory: &mut Memory) {
 
 /// His army sets out.
 pub fn leaves(slot: u32) {
+    crate::wiles::wave_left(slot, game::ticks());
     if pass().on {
         keep::tell(slot, 1, keep::told(slot, 1).wrapping_add(1));
     }
@@ -127,15 +142,15 @@ fn standing(player: Player) -> f32 {
     metal + SECONDS * player.metal_income() + ENERGY * player.energy_income() + KILL * player.kills() as f32
 }
 
-/// The match's level as Dan plays it: his raiders only scout, he knows no more than he has seen, his commander doesn't walk up to an
+/// The match's level as Dan plays it: his raiders only scout at first, he knows no more than he has seen, his commander doesn't walk up to an
 /// enemy to fire its D-gun, he has more gun towers, some on Easy too, and goes for a commander only with a large wave.
 pub fn level(level: Level) -> Level {
     Level {
         fog: level.fog || FOG,
-        raid: SCOUTS,
+        raid: if game::ticks() < 30 * RAIDS_FROM { SCOUTS } else { RAIDERS },
         dgun: level.dgun.min(2),
         towers: if level.towers == 0 { 3 } else { knob!("DAN_TOWERS", 12) as u32 },
-        strike: level.strike.max(knob!("DAN_STRIKE", 14) as u32),
+        strike: level.strike.max(knob!("DAN_STRIKE", 9) as u32),
         ..level
     }
 }

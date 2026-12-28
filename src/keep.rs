@@ -24,24 +24,41 @@ extern "C" {
 /// Where the mod's store is in this call. It is asked for anew in each.
 static mut AT: u32 = 0;
 
+/// The mod's place in the match's list of mods.
+fn own() -> u32 {
+    // SAFETY: the import takes no pointers.
+    unsafe { own_index() as u32 }
+}
+
 /// Finds the store, at the start of a call.
 pub fn open() {
     // SAFETY: the module runs on one thread; the imports take no pointers.
     unsafe { AT = store_of(own_index()) }
 }
 
-/// The value of one of the mod's settings, by its place in `mod.json` (btm's `specs/mods.md`, section 3.4): a word of the
-/// mod region, through the entry of 64 bytes the mod has in the region's table of mods.
+/// A section of the mod region, by its id in the region's directory (btm's `specs/mods.md`, section 3.4), and a word of the region.
+fn section(id: u32) -> Option<u32> {
+    (0..word(56)).map(|i| word(60) + 16 * i).find(|&at| word(at) == id).map(|at| word(at + 4))
+}
+
+fn word(at: u32) -> u32 {
+    // SAFETY: the region is there while a mod runs, and every offset asked for is one that it names.
+    unsafe { read_unaligned((core::ptr::read_volatile(&raw const crate::game::g_modRegion) + at) as *const u32) }
+}
+
+/// The value of one of the mod's settings, by its place in `mod.json`: through the entry of 64 bytes the mod has in the region's
+/// table of mods.
 pub fn setting(place: u32) -> u32 {
-    // SAFETY: the region is there while a mod runs, with the entry of each mod and a word for each of its settings.
-    unsafe {
-        let region = core::ptr::read_volatile(&raw const crate::game::g_modRegion);
-        let word = |at: u32| read_unaligned((region + at) as *const u32);
-        // The table's entry in the region's directory is the one whose id is 1.
-        let table = (0..word(56)).map(|i| word(60) + 16 * i).find(|&at| word(at) == 1).map_or(0, |at| word(at + 4));
-        let own = table + 64 * own_index() as u32;
-        if place < word(own + 36) { word(word(own + 32) + 4 * place) } else { u32::MAX }
-    }
+    let own = section(1).unwrap_or(0) + 64 * own();
+    if place < word(own + 36) { word(word(own + 32) + 4 * place) } else { u32::MAX }
+}
+
+/// Which of the mod's `computers` plays a player, by its place in the list; none when the match didn't give the player to this mod
+/// (btm's `specs/hooks.md`, section 3.6).
+#[cfg(feature = "matchlog")]
+pub fn computer(player: u32) -> Option<u32> {
+    let entry = section(20)? + 16 * player;
+    (word(entry) != 0 && word(entry + 4) == own()).then(|| word(entry + 8))
 }
 
 fn write(offset: u32, src: *const u8, size: usize) {
@@ -165,11 +182,18 @@ const NEXT_AT: usize = NODES_AT + crate::route::NODES * size_of::<crate::route::
 const OWNED_AT: usize = NEXT_AT + 2 * crate::route::NODES;
 const GUNS_AT: usize = OWNED_AT + 2 * crate::plan::KINDS;
 const SIZE: usize = GUNS_AT + crate::route::GUNS * size_of::<crate::route::Gun>();
-/// The bytes `mod.json` asks for (`store`): enough for every build.
+/// The end of what the AI keeps in the store's first part: enough for every build.
 const STORE: usize = 184320;
-/// Dan: the store's end is the scripts' to write (`mod/hats.lua`), and only read here.
+/// Dan: the end of that part is the scripts' to write (`mod/hats.lua`), and only read here.
 const DAN_AT: usize = STORE - 64;
 const _: () = assert!(SIZE <= DAN_AT);
+
+/// Behind what the scripts of the mod write (`mod/talk.lua`), a record for each player: what the wiles keep (`wiles.rs`).
+const WILES_AT: usize = 184576;
+const _: () = assert!(size_of::<crate::wiles::Kept>() % 8 == 0 && WILES_AT + 10 * size_of::<crate::wiles::Kept>() <= WHOLE);
+/// The bytes `mod.json` asks for (`store`).
+const WHOLE: usize = 187136;
+pub const WILES: Table<crate::wiles::Kept> = Table::new(WILES_AT, 10);
 
 /// What the scripts say of Dan: the players he plays, a bit each, with `KNOWN` once that is settled.
 #[derive(Clone, Copy)]
@@ -222,7 +246,7 @@ pub const GUNS: Table<crate::route::Gun> = Table::new(GUNS_AT, crate::route::GUN
 /// The mod's window: its data, and then its stack, which begins at the window's end in every call.
 const WINDOW: u32 = 32768;
 /// The most the data may take of it: `pack.py` checks it.
-const DATA: u32 = 14592;
+const DATA: u32 = if cfg!(feature = "matchlog") { 17408 } else { 14592 };
 
 /// The window's part that is the stack's.
 fn stack() -> (u32, u32) {
@@ -286,4 +310,12 @@ pub fn save(slot: u32) {
     write(player as u32, there.as_ptr(), 4);
     placed(of_match(), MATCH_AT).for_each(|(kept, at)| kept.save(at));
     placed(of_player(), player + 8).for_each(|(kept, at)| kept.save(at));
+}
+
+/// Where what is kept of a player begins in the store, its `PlayerState` first (`of_player`): for a read of it outside
+/// the player's turn (`matchlog`). Only after `open`.
+#[cfg(feature = "matchlog")]
+pub(crate) fn player_state(slot: u32) -> *const u8 {
+    // SAFETY: inside the store.
+    unsafe { (AT + (PLAYERS_AT + slot as usize % 10 * PLAYER + 8) as u32) as *const u8 }
 }

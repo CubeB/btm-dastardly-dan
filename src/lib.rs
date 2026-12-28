@@ -17,6 +17,7 @@
 mod air;
 mod army;
 mod audit;
+mod caution;
 mod dan;
 mod energy;
 mod escort;
@@ -25,12 +26,15 @@ mod game;
 mod keep;
 mod knob;
 mod level;
+#[cfg(feature = "matchlog")]
+mod matchlog;
 mod plan;
 mod raid;
 mod roulette;
 mod route;
 mod sight;
 mod terrain;
+mod wiles;
 
 use game::{ticks, Player};
 use knob::knob;
@@ -44,6 +48,9 @@ const PHASES: u32 = 30;
 
 /// The players the mod plays for, a bit each, of those the computer plays: for a match of one build against another.
 const PLAYERS: u32 = knob!("PLAYERS", 1023) as u32;
+
+/// Whether Dan plays the players of this mod, or AI Plus, which is built from the same source with the feature `plus`.
+const DAN: bool = knob!("DAN", if cfg!(feature = "plus") { 0 } else { 1 }) != 0.0;
 
 /// The places of the settings in the `mod.json` of `mod-0.5`: who plays the computer players that Dan doesn't, 0 this mod, as
 /// AI Plus does, and 1 the game's own computer player; and the level of all.
@@ -148,8 +155,17 @@ pub extern "C" fn computer_turn(_hook: i32, args: *const i32, _count: i32, _curr
     let ours = (0..10).contains(&player) && PLAYERS & (1 << player) != 0;
     if ours && ticks() % PHASES == (PHASES_A_PLAYER * player) as u32 && Player::of_slot(player as u32).live() {
         keep::wipe();
-        turn(player as u32, true, computer as u32);
+        turn(player as u32, DAN, computer as u32);
     }
+    0
+}
+
+/// `GameFrame`: the match log's look, and nothing else.
+#[cfg(feature = "matchlog")]
+#[no_mangle]
+pub extern "C" fn log_frame(_hook: i32, args: *const i32, _count: i32, _current: *const i32, _out: *mut i32) -> i32 {
+    // SAFETY: the engine gives the hook's two words at `args`: the tick, and its phase.
+    matchlog::frame(unsafe { args.add(1).read() });
     0
 }
 
@@ -163,6 +179,9 @@ fn turn(player: u32, dan: bool, computer: u32) {
     // SAFETY: the module runs on one thread, and `load` and `save` hold no reference to it.
     pass(player, unsafe { &mut *(&raw mut STATE) });
     keep::save(player);
+    // SAFETY: as above.
+    #[cfg(feature = "matchlog")]
+    matchlog::turn(player, unsafe { &*(&raw const STATE) });
     game::tell(player);
 }
 
@@ -170,12 +189,15 @@ fn pass(player: u32, s: &mut PlayerState) {
     let now = ticks();
     let me = Player::of_slot(player);
     let Some(home) = s.plan.settle(me) else { return };
+    // Wiles: with the first base gone and the commander away, the second is the base.
+    let home = wiles::moved(player, home).map_or(home, |to| s.plan.move_home(to));
     dan::look(player, &mut s.dan);
     terrain::survey(me.units().map(|u| u.def()).find(|d| d.is_commander()));
     if level::fog() {
         sight::update(player, now);
     }
     let world = army::look(player, home, s.army.stuck());
+    caution::begin(world.home);
     air::look(player, &mut s.air, &world);
     plan::sea::look(player, &mut s.sea, &world, s.army.stuck(), now);
     army::navy(plan::sea::navy());
@@ -186,6 +208,9 @@ fn pass(player: u32, s: &mut PlayerState) {
     plan::sea::pass(player, &mut s.sea, &world, now);
     sight::scout(player, &world);
     fight::pass(player, &world);
+    wiles::pass(player, &s.army, &world, now);
+    // The commander: whatever the parts above ordered it to do, it does not go into an enemy's base.
+    caution::pass(player, &world);
     sight::trace(player);
     air::trace(&s.air);
     plan::sea::trace(&s.sea, &world);
