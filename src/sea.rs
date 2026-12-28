@@ -48,7 +48,7 @@ use super::{best_of, distance, extractor_site_within, is_constructor, is_energy,
 use crate::army::{self, World};
 use crate::game::{self, Cell, Def, Player, Unit};
 use crate::knob::knob;
-use crate::{sight, terrain};
+use crate::{dan, sight, terrain};
 
 /// 0: no sea arm. 1: on maps where water splits the land. 2: also where the land is joined: the sea economy by the
 /// base, and a shipyard after the first factory where ships reach the enemy.
@@ -528,7 +528,7 @@ pub fn look(slot: u32, memory: &mut Memory, world: &World, stuck: bool, now: u32
     } else if memory.route_at == 0 || now.wrapping_sub(memory.route_at) >= ROUTE_EVERY {
         memory.route_at = now.max(1);
         let (sea, reach) = (memory.sea, (memory.reach as i32 - MARGIN).max(ROUTE_NEAR));
-        let aim = |k: &sight::Known| !k.def.flies() && (!k.def.mobile() || k.def.is_commander() || k.def.needs_water());
+        let aim = |k: &sight::Known| dan::hunts(k.unit.owner()) && !k.def.flies() && (!k.def.mobile() || k.def.is_commander() || k.def.needs_water());
         memory.route = sight::enemy(slot).filter(aim).any(|k| sea_at(k.cell) == sea || shore(sea, k.cell, reach, &[]).is_some());
     }
     *seen() = Seen {
@@ -854,7 +854,8 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
         let afloat = sea_at(known.cell) == sea;
         let armed = known.def.armed() && !known.unfinished && known.def.mobile();
         let intruder = afloat && armed && (distance(known.cell, dock) <= DEFEND || distance(known.cell, world.home) <= DEFEND);
-        if !memory.attacking && !intruder {
+        // Dan: his ships go for the one enemy he goes for, and for any that comes to him.
+        if (!memory.attacking || !dan::hunts(known.unit.owner())) && !intruder {
             continue;
         }
         let under = known.unit.submerged();

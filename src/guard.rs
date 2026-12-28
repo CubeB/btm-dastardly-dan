@@ -41,6 +41,22 @@ const TOWERS_AGAIN: u32 = knob!("TOWERS_AGAIN", 60) as u32;
 /// cheapest).
 const TOWER_BEST: f32 = knob!("TOWER_BEST", 60);
 
+// Dan's numbers for the same (`dan.rs`): he turtles.
+const DAN_MOST: u32 = knob!("DAN_POSTS_MOST", 20) as u32;
+const DAN_LEAD: u32 = knob!("DAN_POSTS_LEAD", 5) as u32;
+const DAN_SHARE: f32 = knob!("DAN_SHARE", 0.2);
+const DAN_AFTER: u32 = knob!("DAN_AFTER", 180) as u32;
+const DAN_BEST: f32 = knob!("DAN_BEST", 90);
+const DAN_WORTH: f32 = knob!("DAN_WORTH", 350);
+
+fn base_most() -> u32 {
+    dan::or(DAN_MOST, BASE_MOST)
+}
+
+fn post_worth() -> f32 {
+    dan::or(DAN_WORTH, POST_WORTH)
+}
+
 /// What a post must be worth for a tower, in metal. A second tower is for a post worth `SECOND` times as much.
 const POST_WORTH: f32 = knob!("POST_WORTH", 600);
 const SECOND: f32 = knob!("POST_SECOND", 3);
@@ -126,7 +142,7 @@ pub fn rate_gun(def: Def, player: Player) -> Option<f32> {
         return None;
     }
     let cost = def.metal_cost().max(1.0);
-    if cost > TOWER_BEST * player.metal_income() {
+    if cost > dan::or(DAN_BEST, TOWER_BEST) * player.metal_income() {
         return Some(-cost);
     }
     Some(def.max_health() as f32 * def.steady_firepower() * def.steady_range() as f32 / cost)
@@ -240,7 +256,7 @@ impl Memory {
         let spent = self.lost + player.units().map(of).sum::<f32>();
         let (made_before, spent_before) = *self.from.get_or_insert((player.metal_made(), spent));
         let felt = raids(player.slot()).any(|r| now.wrapping_sub(r.tick) < FELT);
-        let share = DEFENCE_SHARE * if felt { 2.0 } else { 1.0 };
+        let share = dan::or(DAN_SHARE, DEFENCE_SHARE) * if felt { 2.0 } else { 1.0 };
         metal_rich(player) || spent - spent_before + cost <= share * (player.metal_made() - made_before)
     }
 
@@ -251,7 +267,7 @@ impl Memory {
         let outside = OUTPOSTS.then(|| self.best(builder, player, world, true, now)).flatten();
         outside.or_else(|| {
             let guns = |outside: bool| player.units().filter(|u| is_gun(u.def()) && (distance(u.cell(), world.home) > BASE_OUT) == outside).count() as u32;
-            (BASE_POSTS && guns(false) < BASE_MOST.min(if OUTPOSTS { guns(true) + BASE_LEAD } else { BASE_MOST })).then(|| self.best(builder, player, world, false, now)).flatten()
+            (BASE_POSTS && guns(false) < base_most().min(if OUTPOSTS { guns(true) + dan::or(DAN_LEAD, BASE_LEAD) } else { base_most() })).then(|| self.best(builder, player, world, false, now)).flatten()
         })
     }
 
@@ -277,10 +293,10 @@ impl Memory {
             // Twice as much half way to the enemy, and no less than half for being behind the base.
             let exposed = (reach / distance(at, enemy).max(1) as f32).clamp(0.5, 2.0);
             let worth = worth * exposed * (1.0 + RAIDED * raided as f32);
-            if worth < POST_WORTH {
+            if worth < post_worth() {
                 continue;
             }
-            let wanted = 1 + (worth >= SECOND * POST_WORTH) as u32;
+            let wanted = 1 + (worth >= SECOND * post_worth()) as u32;
             let have = self.guns_near(at, player);
             let rating = worth / (1 + have) as f32 * 64.0 / (64 + walk) as f32;
             if have < wanted && best.is_none_or(|(r, _)| rating > r) && self.safe(at, slot, now) {
@@ -323,7 +339,7 @@ impl Memory {
 
 /// Whether the plan wants a gun tower at a post (`Want::Post`): where the builder finds none it takes its next want.
 pub fn wanted(now: u32) -> bool {
-    Memory::ON && crate::level::level().towers > 0 && now >= 30 * DEFENCE_AFTER
+    Memory::ON && crate::level::level().towers > 0 && now >= 30 * dan::or(DAN_AFTER, DEFENCE_AFTER)
 }
 
 /// The work of `Want::Post`: a gun tower at a post, and with none to build a dragon's tooth (`wall::teeth`).

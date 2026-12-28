@@ -2,11 +2,14 @@
 """Writes into a mod folder's mod.json what follows from its module: its digest, and the imports it has.
 
     python3 pack.py FOLDER     build.sh runs it; the manifest is mod/mod.json, and another folder gets a copy
+                               mod-0.5, the edition for btm 0.4 and 0.5, has its own manifest and README.md, and gets the scripts and
+                               models of mod
 """
 import hashlib
 import json
 import pathlib
 import re
+import shutil
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -62,7 +65,7 @@ def imports(module):
 
 
 # The most of the window that the module's data may take (`DATA` in src/keep.rs): the rest is its stack.
-DATA = 15616
+DATA = 14592
 
 
 def data_size(module):
@@ -81,13 +84,29 @@ def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     folder = pathlib.Path(sys.argv[1])
+    source = HERE / "mod" / "mod.json"
+    if sys.argv[1] == "mod-0.5":
+        source = folder / "mod.json"
+        for path in (HERE / "mod").rglob("*"):
+            to = folder / path.relative_to(HERE / "mod")
+            if path.is_file() and path.name not in ("mod.json", "README.md", MODULE):
+                to.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, to)
     manifest = folder / "mod.json"
-    text = (HERE / "mod" / "mod.json").read_text(encoding="utf-8")
+    text = source.read_text(encoding="utf-8")
     module = (folder / MODULE).read_bytes()
-    text, digests = re.subn(r'"digest": "[0-9a-f]*"', f'"digest": "{hashlib.sha256(module).hexdigest()}"', text)
+    # btm-lobby takes a mod only with the digest of every file.
+    files = 0
+
+    def digest(found):
+        nonlocal files
+        files += 1
+        return f'{found[1]}, "digest": "{hashlib.sha256((folder / found[2]).read_bytes()).hexdigest()}"'
+
+    text = re.sub(r'("(?:name|path)": "([^"]*)"), "digest": "[0-9a-f]*"', digest, text)
     text, lists = re.subn(r'"imports": \[[^\]]*\]', '"imports": ' + json.dumps(imports(module)), text)
-    if (digests, lists) != (1, 1):
-        sys.exit("mod.json has no single digest and list of imports")
+    if files != len(json.loads(text)["parts"]) or lists != 1:
+        sys.exit("mod.json has no digest for every part, or no single list of imports")
     if data_size(module) > DATA:
         sys.exit(f"the module's data takes {data_size(module)} bytes of the {DATA} it may")
     json.loads(text)

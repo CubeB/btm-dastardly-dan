@@ -233,7 +233,7 @@ impl Threats {
         if !HUNT_SAFE {
             return true;
         }
-        if commander.health_percent() < COMMANDER_HURT {
+        if commander.health_percent() < hurt() {
             return false;
         }
         let from = commander.pos();

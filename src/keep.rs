@@ -160,10 +160,30 @@ const RAIDS_AT: usize = room(STOOD_AT + 10 * crate::plan::guard::STOOD * size_of
 const FOES_AT: usize = room(RAIDS_AT + 10 * crate::plan::guard::RAIDS * size_of::<crate::plan::guard::Raid>());
 const THREATS_AT: usize = room(FOES_AT + crate::fight::FOES * size_of::<crate::fight::Foe>());
 const GIVEN_AT: usize = room(THREATS_AT + crate::raid::THREATS * size_of::<crate::raid::Threat>());
-const SIZE: usize = GIVEN_AT + crate::game::ORDERS * size_of::<crate::game::Given>();
+const NODES_AT: usize = room(GIVEN_AT + crate::game::ORDERS * size_of::<crate::game::Given>());
+const NEXT_AT: usize = NODES_AT + crate::route::NODES * size_of::<crate::route::Node>();
+const OWNED_AT: usize = NEXT_AT + 2 * crate::route::NODES;
+const GUNS_AT: usize = OWNED_AT + 2 * crate::plan::KINDS;
+const SIZE: usize = GUNS_AT + crate::route::GUNS * size_of::<crate::route::Gun>();
 /// The bytes `mod.json` asks for (`store`): enough for every build.
-const STORE: usize = 131072;
-const _: () = assert!(SIZE <= STORE);
+const STORE: usize = 184320;
+/// Dan: the store's end is the scripts' to write (`mod/hats.lua`), and only read here.
+const DAN_AT: usize = STORE - 64;
+const _: () = assert!(SIZE <= DAN_AT);
+
+/// What the scripts say of Dan: the players he plays, a bit each, with `KNOWN` once that is settled.
+#[derive(Clone, Copy)]
+pub struct Dan {
+    pub players: u32,
+}
+
+/// The bit of `Dan::players` that says the scripts have written it.
+pub const KNOWN: u32 = 1 << 31;
+
+pub fn dan() -> Dan {
+    // SAFETY: inside the store; every bit pattern is a value.
+    unsafe { read_unaligned((AT + DAN_AT as u32) as *const Dan) }
+}
 
 pub const AREAS: Table<u8> = Table::new(AREAS_AT, BLOCKS);
 pub const SEAS: Table<u16> = Table::new(SEAS_AT, BLOCKS);
@@ -179,11 +199,18 @@ pub const EYES: Table<crate::sight::Eye> = Table::new(EYES_AT, crate::sight::EYE
 pub const FOES: Table<crate::fight::Foe> = Table::new(FOES_AT, crate::fight::FOES);
 pub const THREATS: Table<crate::raid::Threat> = Table::new(THREATS_AT, crate::raid::THREATS);
 pub const GIVEN: Table<crate::game::Given> = Table::new(GIVEN_AT, crate::game::ORDERS);
+/// The map as `route` takes it, and the nodes it is still to spread from.
+pub const NODES: Table<crate::route::Node> = Table::new(NODES_AT, crate::route::NODES);
+pub const NODES_NEXT: Table<u16> = Table::new(NEXT_AT, crate::route::NODES);
+/// How many of each unit type the player has.
+pub const OWNED: Table<u16> = Table::new(OWNED_AT, crate::plan::KINDS);
+/// The enemies that fire at the ways of `route`.
+pub const GUNS: Table<crate::route::Gun> = Table::new(GUNS_AT, crate::route::GUNS);
 
 /// The mod's window: its data, and then its stack, which begins at the window's end in every call.
 const WINDOW: u32 = 32768;
 /// The most the data may take of it: `pack.py` checks it.
-const DATA: u32 = 15616;
+const DATA: u32 = 14592;
 
 /// The window's part that is the stack's.
 fn stack() -> (u32, u32) {

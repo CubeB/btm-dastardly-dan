@@ -189,11 +189,11 @@ pub fn homebound(builder: Unit) -> bool {
 fn factory_for(builder: Unit, player: Player, world: &World) -> Option<Unit> {
     let commander = builder.def().is_commander();
     // The commander is not sent where `recall_commander` would call it back from: it would walk to and fro.
-    if commander && (builder.health_percent() < COMMANDER_HURT || crate::air::raided(builder)) {
+    if commander && (builder.health_percent() < hurt() || crate::air::raided(builder)) {
         return None;
     }
     let near = |enemy: Unit, at: Cell| distance(crate::sight::cell(builder.owner(), enemy), at) <= COMMANDER_THREAT;
-    let threatened = |at: Cell| [world.intruder, world.commander].into_iter().flatten().any(|enemy| near(enemy, at));
+    let threatened = |at: Cell| [world.intruder, world.any_commander].into_iter().flatten().any(|enemy| near(enemy, at));
     // Danger: nor any builder where the plan would keep it from building.
     let threats = danger::Threats::sites(builder, world.home, GUARD_REACH, Some(world.home));
     let fits = |u: &Unit| {

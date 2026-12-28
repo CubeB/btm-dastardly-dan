@@ -8,6 +8,7 @@
 //! they read before.
 
 use crate::army::{self, World};
+use crate::dan;
 use crate::keep::{CONTACTS as CONTACTS_KEPT, EYES as EYES_SEEN};
 use crate::game::{self, Cell, Def, Player, Unit};
 use crate::level::fog;
@@ -37,6 +38,10 @@ const GRID: usize = 24;
 const SQUARE: i32 = 24;
 /// The squares are looked at in rounds of this long, in ticks (four minutes): a square is looked at once in a round.
 const LOOK_AGAIN: u32 = 7200;
+/// Dan's scouts are out all the time (`raid::scouts`): his rounds are shorter, two and a half minutes. They look at the enemy he
+/// goes for first: a place by another's start counts as so many cells farther.
+const DAN_LOOK_AGAIN: u32 = crate::knob::knob!("DAN_LOOK_AGAIN", 4500) as u32;
+const DAN_OTHERS: i32 = crate::knob::knob!("DAN_LOOK_OTHERS", 40) as i32;
 
 /// What a contact is known to be.
 const MOBILE: u8 = 1;
@@ -130,8 +135,10 @@ static mut STORE: Store = NOTHING;
 
 pub const KEPT: usize = size_of::<Store>();
 
+/// Kept at every level: the players of a match may be of several, and the place of what is kept after it must not go by the
+/// level of the player whose pass it is.
 pub fn kept() -> crate::keep::Kept {
-    if fog() { crate::keep::Kept::of(&raw mut STORE) } else { crate::keep::Kept::NONE }
+    crate::keep::Kept::of(&raw mut STORE)
 }
 
 /// Forgets what a pass before this one left in the window.
@@ -289,9 +296,8 @@ fn contact(slot: u32, unit: Unit) -> Option<Contact> {
 pub fn forget_all() {
     // SAFETY: the module runs on one thread.
     unsafe { STORE = NOTHING };
-    if fog() {
-        CONTACTS_KEPT.fill(EMPTY);
-    }
+    // Whatever the level of the first player: another's may have `Level::fog`.
+    CONTACTS_KEPT.fill(EMPTY);
 }
 
 /// Looks again for a player: the units it sees now are added or brought up to date, and those it knows to be gone are
@@ -303,7 +309,7 @@ pub fn update(slot: u32, now: u32) {
     let e = sight();
     let me = Player::of_slot(slot);
     e.eye_count = 0;
-    if now.wrapping_sub(s.round[slot as usize % 10]) >= LOOK_AGAIN {
+    if now.wrapping_sub(s.round[slot as usize % 10]) >= dan::or(DAN_LOOK_AGAIN, LOOK_AGAIN) {
         s.squares[slot as usize % 10] = [0; GRID * GRID / 32];
         s.round[slot as usize % 10] = now;
     }
@@ -532,6 +538,7 @@ fn scout_point(slot: u32, home: Cell) -> Option<Cell> {
     let s = store();
     let nearest = |s: &Store| {
         enemies(slot)
+            .filter(|&o| dan::hunts(o))
             .filter(|&o| s.looked[slot as usize] & (1 << o) == 0)
             .filter_map(|o| s.starts[o as usize])
             .min_by_key(|&c| distance(c, home))
@@ -562,8 +569,9 @@ pub fn look_point(slot: u32, from: Cell, keep_out: i32, ok: impl Fn(Cell) -> boo
                 continue;
             }
             // By the middle of the square first: its metal is read only if it could be the best.
-            let far = |at: Cell| enemies(slot).filter_map(|o| s.starts[o as usize]).map(|c| distance(c, at)).min().unwrap_or(0);
-            let cost = |at: Cell| far(at) + distance(at, from) / 2;
+            let starts = || enemies(slot).filter_map(|o| s.starts[o as usize].map(|c| (c, if dan::hunts(o) { 0 } else { DAN_OTHERS })));
+            let far = |at: Cell| starts().map(|(c, _)| distance(c, at)).min().unwrap_or(0);
+            let cost = |at: Cell| starts().map(|(c, later)| distance(c, at) + later).min().unwrap_or(0) + distance(at, from) / 2;
             let mid = Cell { x: i * side + side / 2, y: j * side + side / 2 };
             if best.is_some_and(|(b, _)| cost(mid) - side >= b) {
                 continue;
@@ -613,7 +621,7 @@ pub fn look(slot: u32, home: Cell, stuck: bool) -> World {
     // Where the player's buildings stand, for an enemy that comes near one of them far from the base (`DEFEND_ALL`).
     let mut held = [Cell { x: 0, y: 0 }; army::BUILDINGS_SEEN];
     let mut held_count = 0;
-    if army::DEFEND_ALL {
+    if army::DEFEND_ALL && !dan::on() {
         for unit in me.units().filter(|u| !u.def().mobile()) {
             if held_count < army::BUILDINGS_SEEN {
                 held[held_count] = unit.cell();
@@ -626,9 +634,21 @@ pub fn look(slot: u32, home: Cell, stuck: bool) -> World {
     let mut any: Option<(i32, Contact)> = None;
     let mut intruder: Option<(i32, Contact)> = None;
     let mut commander: Option<(i32, Contact)> = None;
+    let mut any_commander: Option<(i32, Contact)> = None;
     for c in contacts(slot).filter(|c| c.fresh(now)) {
         let d = distance(c.cell(), home);
         let nearer = |best: &Option<(i32, Contact)>| best.is_none_or(|(b, _)| d < b);
+        let armed = c.flags & (MOBILE | ARMED) == MOBILE | ARMED && c.flags & UNFINISHED == 0;
+        if armed && nearer(&intruder) && (d <= army::DEFEND || raided(c.cell())) {
+            intruder = Some((d, c));
+        }
+        if c.flags & COMMANDER != 0 && nearer(&any_commander) {
+            any_commander = Some((d, c));
+        }
+        // Dan: what the army goes for is of the one enemy he goes for.
+        if !dan::hunts(c.owner as u32) {
+            continue;
+        }
         if nearer(&any) {
             any = Some((d, c));
         }
@@ -637,10 +657,6 @@ pub fn look(slot: u32, home: Cell, stuck: bool) -> World {
         }
         if c.flags & COMMANDER != 0 && nearer(&commander) {
             commander = Some((d, c));
-        }
-        let armed = c.flags & (MOBILE | ARMED) == MOBILE | ARMED && c.flags & UNFINISHED == 0;
-        if armed && nearer(&intruder) && (d <= army::DEFEND || raided(c.cell())) {
-            intruder = Some((d, c));
         }
     }
     // The player's fighting units together, and the metal of its finished units, all and armed.
@@ -704,6 +720,7 @@ pub fn look(slot: u32, home: Cell, stuck: bool) -> World {
         theirs,
         intruder: unit(intruder),
         commander: unit(commander),
+        any_commander: unit(any_commander),
         split: stuck || !terrain::joined(home, towards),
         guard_target,
         guard_commander,
@@ -734,7 +751,7 @@ pub fn scout(slot: u32, world: &World) {
             }
         }
     }
-    let out = army().count() as u32 >= army::WAVE_LEAST;
+    let out = army().count() as u32 >= army::wave_least();
     for unit in army().filter(|u| u.free()) {
         if out {
             game::order_move(unit, army::world_pos(point));

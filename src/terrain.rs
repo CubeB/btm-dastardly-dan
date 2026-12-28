@@ -366,6 +366,48 @@ pub fn joined(a: Cell, b: Cell) -> bool {
     block_side() == 0 || areas_at(|block| AREA.get(block), a, 1) & areas_at(|block| AREA.get(block), b, 1) != 0
 }
 
+/// The four blocks of a node of `route`, by its place.
+fn blocks_of(x: usize, y: usize) -> [usize; 4] {
+    let first = 2 * y * SIDE + 2 * x;
+    [first, first + 1, first + SIDE, first + SIDE + 1]
+}
+
+/// The areas in a node of `route`, as bits: of the survey of the ways, or where that was not made of the first, whose numbers
+/// share fifteen bits.
+pub fn areas_of_node(x: usize, y: usize) -> u16 {
+    blocks_of(x, y).iter().fold(0, |bits, &block| bits | node_area(block))
+}
+
+fn node_area(block: usize) -> u16 {
+    if ways_made() {
+        (1 << way(block)) & !1
+    } else {
+        let area = AREA.get(block);
+        if area == 0 { 0 } else { 2 << (area % 15) }
+    }
+}
+
+/// The areas around a cell, as `areas_of_node` has them.
+pub fn areas_near(cell: Cell) -> u16 {
+    let block = block_side().max(1);
+    let (bx, by) = (cell.x / block, cell.y / block);
+    let mut bits = 0;
+    for (dx, dy) in [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)] {
+        let (x, y) = (bx + dx, by + dy);
+        if x >= 0 && y >= 0 && (x as usize) < SIDE && (y as usize) < SIDE {
+            bits |= node_area(y as usize * SIDE + x as usize);
+        }
+    }
+    bits
+}
+
+/// The middle of a block of a node of `route` that is in one of some areas.
+pub fn open_cell(x: usize, y: usize, areas: u16) -> Option<Cell> {
+    let block = block_side();
+    let open = blocks_of(x, y).into_iter().find(|&b| node_area(b) & areas != 0)?;
+    Some(Cell { x: (open % SIDE) as i32 * block + block / 2, y: (open / SIDE) as i32 * block + block / 2 })
+}
+
 /// Whether the survey of the ways was made.
 pub fn ways_made() -> bool {
     // SAFETY: the module runs on one thread.

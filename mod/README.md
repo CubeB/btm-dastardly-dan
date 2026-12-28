@@ -1,32 +1,47 @@
-# AI Plus
+# Darstedly Dan
 
-A stronger computer player. It plays for every computer player of a skirmish or multiplayer match, in place of the game's
-own. Campaign missions are left as they are.
+A computer player with a personality. Whatever side he plays, he is dark purple, and his commander wears a crooked top hat.
 
-- It raids your extractors, builds bombers and ships, and answers aircraft with anti-air.
-- It gathers its army and attacks in waves: your buildings first, and your commander when the wave is strong enough.
-- Its commander uses the D-gun on any armed enemy that comes within reach.
+## How he plays
 
-- With Factory Roulette in the match it plays by its rules: it rolls, buys slots, keeps or discards what it rolled, and builds
-  only what is in its slots.
+- **He turtles.** He puts up gun towers early, keeps part of his army at home, and keeps his commander in his base.
+- **He goes up to the second tier as soon as his base is defended**: an advanced factory, better extractors, heavy guns and flak,
+  and second-tier units in his army.
+- **He goes for whoever is doing best**: the enemy with the most units, income and kills. When someone else gets clearly ahead he
+  turns on them instead. He leaves the others alone unless they come to him.
+- **He picks what is worth the most**, such as factories and good extractors, and sends his army round the guns he knows of rather
+  than through them.
+- **He scouts.** He knows only what his units and radar have seen, at every level, so he keeps scouts out and puts up a radar tower.
 
-It gets no extra metal, energy or units at any level. Even on Easy it is stronger than the game's own computer player.
+## The hat
 
-## Level
+The hat is a unit. When an enemy hits his commander it flies off his head, circles him and shoots at the enemies near him, with the
+laser of a Light Laser Tower and as fast as one. Once nobody has hit him for six seconds and no armed enemy is near, it goes back on.
 
-The mod has one setting, `level`:
+You can shoot it down. He gets a new one 45 seconds later. It mends while he wears it, and it dies with him. His decoy commanders wear
+one too.
 
-| Level | What it does |
+It works with [Veterans](https://github.com/HectorBailey/btm-veterans): the hat earns ranks for its kills, and then hits harder and
+faster as a Light Laser Tower of its rank does. A new hat starts again with none.
+
+## Levels
+
+Choose Darstedly Dan for a computer player, beside the game's own and those of other mods: Hard, Fair, Normal or Easy.
+
+| Level | What he does |
 | --- | --- |
-| Hard | everything (the default) |
-| Fair | as Hard, but it knows of you only what its own units and radars have seen |
-| Normal | no bombers and no raiders, and the D-gun only when its commander is in danger |
-| Easy | as Normal, with no D-gun and no gun towers, and it goes for your commander only with a large wave |
+| Hard, Fair | everything (the two are the same for him) |
+| Normal | no bombers, and the D-gun only when his commander is in danger |
+| Easy | as Normal, with no D-gun |
 
-On Easy, Normal and Hard it knows where your units are without having seen them, as Fair does not.
+He gets no extra metal, energy or units at any level.
 
 ## Needs
 
-btm 0.4.0 or later. In a multiplayer match everyone needs the mod; the lobby gets it for them.
+A btm in which a mod can bring computer players to choose from (its key `computers`), which is newer than 0.5.2. For btm 0.4.0 to
+0.5.2 there is Darstedly Dan 1.0, in the folder `mod-0.5` of the source. In a multiplayer match everyone needs the mod.
 
-Source: https://github.com/CubeB/btm-ai
+It can be in one match with AI Plus 2.0 or later, each playing its own computer players. Don't load it beside AI Plus 1.6 or older,
+which plays for every computer player, his too.
+
+Source: https://github.com/CubeB/btm-darstedly-dan

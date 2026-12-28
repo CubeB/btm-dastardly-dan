@@ -14,10 +14,10 @@
 
 use crate::level::{fog, level};
 use crate::game::{self, Cell, Def, Player, Unit};
-use crate::{sight, terrain};
+use crate::{dan, sight, terrain};
 
 #[path = "wave.rs"]
-mod wave;
+pub(crate) mod wave;
 
 /// The size of the army that leaves as a wave.
 const WAVE_SIZE: u32 = crate::knob::knob!("WAVE_SIZE", 6) as u32;
@@ -75,6 +75,29 @@ pub(crate) const RALLY_NEAR: i32 = 6;
 /// An enemy fighting unit this near the base is gone for, in cells.
 pub(crate) const DEFEND: i32 = 56;
 
+// Dan's numbers for the same (`dan.rs`): large waves, that leave late and only for what they are clearly stronger than.
+const DAN_WAVE: u32 = crate::knob::knob!("DAN_WAVE", 9) as u32;
+const DAN_LEAST: u32 = crate::knob::knob!("DAN_LEAST", 6) as u32;
+const DAN_PATIENCE: u32 = crate::knob::knob!("DAN_PATIENCE", 3600) as u32;
+/// A unit of this much metal, one of the second tier, counts for two in his waves.
+const DAN_HEAVY: f32 = crate::knob::knob!("DAN_HEAVY", 280);
+const DAN_ODDS: f32 = crate::knob::knob!("DAN_ODDS", 2.0);
+/// The army with which he goes out whatever the odds when the metal store is full.
+const DAN_FULL: u32 = crate::knob::knob!("DAN_FULL", 12) as u32;
+
+fn wave_size() -> u32 {
+    dan::or(DAN_WAVE, WAVE_SIZE)
+}
+
+pub(crate) fn wave_least() -> u32 {
+    dan::or(DAN_LEAST, WAVE_LEAST)
+}
+
+/// How many a unit counts for in the size of a wave.
+fn heads(def: Def) -> u32 {
+    if dan::on() && metal(def) >= DAN_HEAVY { 2 } else { 1 }
+}
+
 /// The units of the wave, by their place in the unit table.
 const MARKS: usize = 8192;
 
@@ -122,6 +145,8 @@ pub struct Memory {
     clear_at: u32,
     /// The guard is outnumbered and stands by its towers (`wave::HOLD_LINE`).
     holding: bool,
+    /// Dan: the way the wave takes (`route`).
+    route: crate::route::Route,
 }
 
 pub const NO_MEMORY: Memory = Memory {
@@ -151,6 +176,7 @@ pub const NO_MEMORY: Memory = Memory {
     recalled: false,
     clear_at: 0,
     holding: false,
+    route: crate::route::NO_ROUTE,
 };
 
 impl Memory {
@@ -162,6 +188,13 @@ impl Memory {
     /// Whether the player's ground units have been found unable to reach the enemy.
     pub fn stuck(&self) -> bool {
         self.stuck
+    }
+
+    /// The way of the wave in the debug words (`dan::trace`).
+    pub fn trace_way(&self, slot: u32) {
+        crate::route::trace(&self.route);
+        let wave = Player::of_slot(slot).units().filter(|u| self.attacking && self.in_wave(*u)).count() as i32;
+        game::mark(11, wave + 100 * self.staged as i32);
     }
 
     fn join(&mut self, unit: Unit) {
@@ -255,8 +288,10 @@ pub struct World {
     pub target: Option<Unit>,
     /// The enemy fighting unit nearest the base, when one is near it.
     pub intruder: Option<Unit>,
-    /// The enemy commander nearest the base.
+    /// The enemy commander nearest the base, of the enemies the player goes for (`dan::hunts`).
     pub commander: Option<Unit>,
+    /// The enemy commander nearest the base, of all: what the player's own keeps clear of.
+    pub any_commander: Option<Unit>,
     /// Water, or ground no land unit can cross, lies between the base and the enemy.
     pub split: bool,
     /// The power (`power`) of the enemy's armed units near the target, and near the enemy commander.
@@ -435,7 +470,8 @@ pub fn look(slot: u32, home: Cell, stuck: bool) -> World {
     // Where the player's buildings stand, for an enemy that comes near one of them far from the base.
     let mut mine = [Cell { x: 0, y: 0 }; BUILDINGS_SEEN];
     let mut mine_count = 0;
-    if DEFEND_ALL {
+    // (Dan's army stays at home: his towers are what guards the rest.)
+    if DEFEND_ALL && !dan::on() {
         for unit in me.units().filter(|u| !u.def().mobile()) {
             if mine_count < BUILDINGS_SEEN {
                 mine[mine_count] = unit.cell();
@@ -456,6 +492,7 @@ pub fn look(slot: u32, home: Cell, stuck: bool) -> World {
     let walks = |to: Cell| walks(afoot, home, to);
     let mut intruder: Option<(i32, Unit)> = None;
     let mut commander: Option<(i32, Unit)> = None;
+    let mut any_commander: Option<(i32, Unit)> = None;
     for other in (0..10).filter(|&s| s != slot && !me.allied_with(s)) {
         let them = Player::of_slot(other);
         if !them.live() {
@@ -465,6 +502,16 @@ pub fn look(slot: u32, home: Cell, stuck: bool) -> World {
             let def = unit.def();
             let d = distance(unit.cell(), home);
             let nearer = |best: &Option<(i32, Unit)>| best.is_none_or(|(b, _)| d < b);
+            if def.mobile() && def.armed() && !unit.unfinished() && nearer(&intruder) && (d <= DEFEND || raided(unit.cell())) {
+                intruder = Some((d, unit));
+            }
+            if def.is_commander() && nearer(&any_commander) {
+                any_commander = Some((d, unit));
+            }
+            // Dan: what the army goes for is of the one enemy he goes for.
+            if !dan::hunts(other) {
+                continue;
+            }
             if nearer(&any) {
                 any = Some((d, unit));
             }
@@ -489,9 +536,6 @@ pub fn look(slot: u32, home: Cell, stuck: bool) -> World {
             }
             if def.is_commander() && nearer(&commander) {
                 commander = Some((d, unit));
-            }
-            if def.mobile() && def.armed() && !unit.unfinished() && nearer(&intruder) && (d <= DEFEND || raided(unit.cell())) {
-                intruder = Some((d, unit));
             }
         }
     }
@@ -577,6 +621,7 @@ pub fn look(slot: u32, home: Cell, stuck: bool) -> World {
         target,
         intruder: intruder.map(|(_, u)| u),
         commander,
+        any_commander: any_commander.map(|(_, u)| u),
         split,
         guard_target,
         guard_commander,
@@ -626,7 +671,8 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
     // How the base stands, what stays to guard it, and the units that leave with no wave: the guard, and (`HOMEWARD`)
     // those that are still on their way home from the last one.
     let base = if wave::LOOKS { wave::look(slot, world, memory, army()) } else { wave::NO_BASE };
-    let full = wave::LOOKS && wave::full(me);
+    // Dan: with a full store too he waits for a large army.
+    let full = wave::LOOKS && wave::full(me) && (!dan::on() || base.units >= DAN_FULL);
     let guard = if wave::GARRISON > 0 { wave::guard(world, memory, &base, full, goes, army) } else { wave::NO_GUARD };
     let stays = |unit: Unit| guard.has(unit) || (HOMEWARD && distance(unit.cell(), world.home) > DEFEND);
     // Escort: units that wait for the next wave cover the constructors at work near them, away from the base.
@@ -636,13 +682,13 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
     let mut aimless = false;
     if wave::WAVE_ODDS > 0.0 && memory.attacking && !memory.striking && memory.goal(slot).is_none() {
         let strength = army().filter(|u| memory.in_wave(*u)).map(power).sum();
-        let goal = wave::choose(slot, world, strength);
+        let goal = memory.choose(slot, world, strength, army().filter(|u| memory.in_wave(*u)).min_by_key(|u| distance(u.cell(), cell(target))), true, now);
         aimless = goal.is_none() && !full;
         memory.set_goal(goal.or(Some(target)));
         memory.went = strength;
         // One far from where the wave is, is gathered for anew.
         let next = goal.map_or(cell(target), cell);
-        if army().filter(|u| memory.in_wave(*u)).all(|u| distance(u.cell(), next) > AFRESH) {
+        if dan::on() || army().filter(|u| memory.in_wave(*u)).all(|u| distance(u.cell(), next) > AFRESH) {
             memory.staged = false;
             memory.place = None;
         }
@@ -659,9 +705,9 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
             }
             fresh += if wave::WAVE_ODDS > 0.0 { power(unit) } else { 0.0 };
         }
-        all += 1;
+        all += heads(unit.def());
         if memory.in_wave(unit) {
-            wave += 1;
+            wave += heads(unit.def());
         } else if distance(unit.cell(), rally) <= RALLY_NEAR {
             waiting += 1;
         }
@@ -721,8 +767,8 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
             joining = if JOIN_ANY { all - wave >= BATCH } else { waiting >= BATCH };
             // With real waves (`wave::WAVE_ODDS`) they follow only as a wave of their own, as strong as the first had to be.
             if wave::WAVE_ODDS > 0.0 {
-                let odds = fresh >= wave::WAVE_ODDS * wave::guarded(slot, cell(target));
-                joining = !memory.striking && (odds || full) && all - wave >= WAVE_SIZE;
+                let odds = fresh >= wave::odds() * wave::guarded(slot, cell(target));
+                joining = !memory.striking && (odds || full) && all - wave >= wave_size();
             }
             joining &= !shut;
         }
@@ -735,10 +781,11 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
         && memory.regroup
         && now.wrapping_sub(memory.since) < RETURN_WAIT
         && army().any(|u| goes(u.def()) && !memory.in_wave(u) && escorts.with(u).is_none() && distance(u.cell(), world.home) > DEFEND);
-    let mut leaves = !memory.attacking && !ended && !losing && !shut && !returning && (ready >= WAVE_SIZE || (ready >= WAVE_LEAST && now.wrapping_sub(memory.since) >= PATIENCE));
+    let mut leaves = !memory.attacking && !ended && !losing && !shut && !returning && (ready >= wave_size() || (ready >= wave_least() && now.wrapping_sub(memory.since) >= dan::or(DAN_PATIENCE, PATIENCE)));
     // A wave leaves for what it is strong enough for, or whatever the odds when the metal store is full.
     if wave::WAVE_ODDS > 0.0 && leaves {
-        let goal = wave::choose(slot, world, fresh);
+        let lead = army().filter(|u| goes(u.def()) && !stays(*u)).min_by_key(|u| distance(u.cell(), rally));
+        let goal = memory.choose(slot, world, fresh, lead, false, now);
         wave::event(if goal.is_none() && full { wave::ANYWAY } else { 0 }, 0);
         leaves = goal.is_some() || full;
         memory.set_goal(goal.or(Some(nearest_target)));
@@ -776,7 +823,7 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
         && rested
         && strikers >= if sieging { SIEGE_STRIKE } else { least }
         && world.commander.is_some_and(|c| wave_metal >= STRIKE_METAL * metal(c.def()))
-        && strength >= ODDS * world.guard_commander;
+        && strength >= dan::or(DAN_ODDS, ODDS) * world.guard_commander;
     if begins {
         memory.struck_at = now;
         if STRIKE_STAGE {
@@ -829,7 +876,14 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
     // The same where the wave's first unit finds itself near the target, wherever its way led (`wave::GATHER`).
     if wave::GATHER && memory.attacking {
         if !memory.staged {
-            turns |= memory.gather(slot, world.home, cell(target), now, army);
+            // Dan: a stop on the way is behind the wave (`route`), and one that goes on is not stuck.
+            let on = memory.route.stop().is_some();
+            let went = memory.gather(slot, world.home, cell(target), now, army);
+            if on && went {
+                memory.fought_at = now;
+                memory.nearest = i32::MAX;
+            }
+            turns |= went;
             staging = !memory.staged;
             if memory.staged {
                 memory.went = strength_all;
@@ -915,6 +969,11 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
             }
             continue;
         }
+        // Dan: who defends the base does not run after a raider across the map.
+        if dan::on() && !memory.in_wave(unit) && distance(unit.cell(), world.home) > DEFEND && chases(slot, unit, world.home) {
+            game::order_move(unit, world_pos(rally));
+            continue;
+        }
         if !unit.free() {
             continue;
         }
@@ -926,6 +985,12 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
             game::order_move(unit, world_pos(rally));
         }
     }
+}
+
+/// Whether a unit's order is at an enemy unit that is away from the base.
+fn chases(slot: u32, unit: Unit, home: Cell) -> bool {
+    let aim = unit.order().and_then(|o| o.target()).filter(|u| u.owner() != slot);
+    aim.is_some_and(|u| distance(sight::cell(slot, u), home) > DEFEND)
 }
 
 /// With one of these a wave that ends may be far from the base, and its units leave again only once they are home.

@@ -11,6 +11,8 @@ crate-type = ["cdylib"]
 [features]
 # The import `Log`, for the debug numbers: build.sh sets it with the knobs DEBUG and AUDIT.
 log = []
+# The edition for btm 0.4 and 0.5 (mod-0.5).
+settings = []
 
 [profile.release]
 panic = "abort"

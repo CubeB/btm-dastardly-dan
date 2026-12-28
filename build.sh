@@ -3,6 +3,7 @@
 # pass, its fuel pass and the checks of both.
 #
 #   BTM=PATH sh build.sh [FOLDER]     BTM is a checkout of ozgb/btm, for its tools folder; FOLDER is mod with none named
+#   BTM=PATH sh build.sh mod-0.5      the edition for btm 0.4 and 0.5, with a copy of the scripts and models of mod
 #
 # It needs a Rust toolchain with the target wasm32-unknown-unknown, wasm-ld and python3 (RUSTUP_TOOLCHAIN and PYTHON name
 # others). KNOB_NAME=VALUE in the environment sets a number of src/ (src/knob.rs).
@@ -21,6 +22,7 @@ esac
 # A build with debug numbers imports `Log` as well.
 LOG=
 if [ "${KNOB_DEBUG:-0}" != 0 ] || [ "${KNOB_AUDIT:-0}" != 0 ]; then LOG="--features log"; fi
+if [ "$OUT" = mod-0.5 ]; then LOG="$LOG --features settings"; fi
 # shellcheck disable=SC2086
 cargo rustc --release --locked --target wasm32-unknown-unknown $LOG -- -C linker="$LINKER" -C relocation-model=pic -C target-cpu=mvp \
   -C target-feature=+sign-ext,-bulk-memory,-nontrapping-fptoint,-multivalue,-reference-types

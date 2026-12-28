@@ -4,3 +4,4 @@ target/
 .ld-wrap.cmd
 results/
 __pycache__/
+!mod-0.5/ai_plus.wasm

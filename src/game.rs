@@ -152,6 +152,7 @@ pub fn begin() {
         NUMBERS = [0; 16];
         (&raw mut GIVEN).write_bytes(0, 1);
     }
+    find_hats();
 }
 
 /// Whether the match is a mission of a campaign (game type 1, the first word of the record of the match that `Game.net` names).
@@ -325,6 +326,11 @@ impl Player {
         ru16(self.0 + L::Player::kills) + ru16(self.0 + L::Player::losses)
     }
 
+    /// The units the player has destroyed.
+    pub fn kills(self) -> u32 {
+        ru16(self.0 + L::Player::kills)
+    }
+
     /// Whether the player counts the player of a slot as an ally.
     pub fn allied_with(self, slot: u32) -> bool {
         r8(self.0 + L::Player::allied + slot) != 0
@@ -387,6 +393,24 @@ const ORDER_MOVE: u32 = 26;
 const ORDER_TRIED_AGAIN: u32 = 0x80_0000;
 const UNIT_KILL_PENDING: u32 = 1 << 14;
 
+/// Dan's hats (`mod/hats.lua`), by their types. They are units that its scripts put on a
+/// commander and fly round it, so nothing here is to see one: not as an aircraft of the enemy's that wants anti-air, nor as a
+/// target.
+static mut HATS: [u32; 2] = [0; 2];
+
+/// Finds them, by their names.
+fn find_hats() {
+    let of = |side: &[u8]| (1..kinds()).find(|&kind| Def::of_kind(kind).named(side, b"DNHAT")).unwrap_or(0);
+    // SAFETY: the module runs on one thread; only `begin` calls this.
+    unsafe { HATS = [of(b"ARM"), of(b"COR")] }
+}
+
+fn is_hat(kind: u32) -> bool {
+    // SAFETY: as `find_hats`.
+    let hats = unsafe { *(&raw const HATS) };
+    kind == hats[0] || kind == hats[1]
+}
+
 impl Iterator for Units {
     type Item = Unit;
 
@@ -396,7 +420,8 @@ impl Iterator for Units {
             let u = Unit(self.next);
             self.next += L::Unit::SIZE;
             let flags = r32(u.0 + L::Unit::flags);
-            if ru16(u.0 + L::Unit::unitDefIndex) != 0 && flags & UNIT_ALIVE != 0 && flags & UNIT_KILL_PENDING == 0 {
+            let kind = ru16(u.0 + L::Unit::unitDefIndex);
+            if kind != 0 && flags & UNIT_ALIVE != 0 && flags & UNIT_KILL_PENDING == 0 && !is_hat(kind) {
                 return Some(u);
             }
         }

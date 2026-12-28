@@ -34,6 +34,7 @@
 
 use crate::level::{fog, level};
 use crate::army::{self, World};
+use crate::dan;
 use crate::game::{self, Cell, Def, Player, Unit};
 use crate::knob::knob;
 use crate::plan;
@@ -58,6 +59,9 @@ pub const AA: f32 = knob!("AA", 1);
 const AA_MOST: u32 = knob!("AA_MOST", 6) as u32;
 const AA_TOWERS: u32 = knob!("AA_TOWERS", 6) as u32;
 const AA_HOME: u32 = knob!("AA_HOME", 2) as u32;
+/// Dan's (`dan.rs`).
+const DAN_AA_TOWERS: u32 = knob!("DAN_AA_TOWERS", 5) as u32;
+const DAN_AA_HOME: u32 = knob!("DAN_AA_HOME", 2) as u32;
 
 /// The cells added to the reach of an enemy's anti-air weapon: a bomber does not fly straight to its target.
 const CLEAR: i32 = 8;
@@ -628,11 +632,15 @@ pub fn tower(builder: Unit, world: &World) -> Option<(u32, Cell)> {
             count += 1;
         }
     }
-    if count as u32 >= AA_TOWERS {
+    if count as u32 >= dan::or(DAN_AA_TOWERS, AA_TOWERS) {
+        return None;
+    }
+    // Dan: not more than one ahead of his gun towers.
+    if dan::on() && count > me.units().filter(|u| crate::plan::guard::is_gun(u.def())).count() {
         return None;
     }
     let near = |at: Cell| have[..count].iter().filter(|c| distance(**c, at) <= COVER).count() as u32;
-    if near(world.home) < AA_HOME {
+    if near(world.home) < dan::or(DAN_AA_HOME, AA_HOME) {
         return Some((kind, world.home));
     }
     let bare = me.units().filter(|u| u.def().extracts_metal() && near(u.cell()) == 0);
@@ -839,7 +847,8 @@ fn bombers(slot: u32, memory: &mut Memory, world: &World) {
     let all = memory.apart;
     let mut targets = [None; TARGETS];
     let mut target_count = 0;
-    for known in sight::enemy(slot).filter(|k| k.fresh() && if all { !k.unit.submerged() } else { !reached(k.cell) }) {
+    // Dan: of the one enemy he goes for.
+    for known in sight::enemy(slot).filter(|k| dan::hunts(k.unit.owner()) && k.fresh() && if all { !k.unit.submerged() } else { !reached(k.cell) }) {
         if let Some(worth) = target_worth(&known, all) {
             if target_count < TARGETS {
                 let need = if known.def.is_commander() { COMMANDER_NEED } else { known.health.div_ceil(BOMBS_HIT * bomb).max(1) };
@@ -859,9 +868,9 @@ fn bombers(slot: u32, memory: &mut Memory, world: &World) {
         for known in sight::enemy(slot).filter(|k| k.fresh() && !k.def.flies() && !k.unit.submerged()) {
             let cover = covering(known.cell);
             let def = known.def;
-            let further = match target_worth(&known, false) {
+            let further = match target_worth(&known, false).filter(|_| dan::hunts(known.unit.owner())) {
                 Some(worth) => (cover > 0 && AIR_GATHER).then_some((worth, Rank::First)),
-                None => further_worth(def, cover),
+                None => further_worth(def, cover).filter(|_| dan::hunts(known.unit.owner())),
             };
             // An enemy at the base, seen now: the bombers know that it stands still by where it was a second ago.
             let attacks = AIR_DEFEND && def.mobile() && def.armed() && !def.is_commander() && !known.unfinished && known.visible;

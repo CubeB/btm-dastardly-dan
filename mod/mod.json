@@ -1,20 +1,35 @@
 {
   "format": 1,
-  "name": "AI Plus",
-  "version": "1.5",
-  "description": "A stronger computer player for skirmish and multiplayer. It plays for every computer player of the match in place of the game's own: it raids, bombs, builds defences and ships, and attacks in waves.",
+  "name": "Darstedly Dan",
+  "version": "2.0",
+  "description": "A computer player with a personality. Darstedly Dan plays in dark purple, his commander wears a crooked top hat, and he turtles behind towers, moves up to the second tier and goes for whoever is doing best. Hit his commander and the hat flies off to shoot back.",
   "readme": "README.md",
-  "requires": {"hooks": 1, "layout": 1},
+  "requires": {"hooks": 1, "layout": 1, "lua": 1, "client_lua": 1},
   "parts": [
-    {"kind": "module", "name": "ai_plus.wasm", "digest": "15c1c58fa7164c3ae60a64d2fc8e1f1d60290630efe37f3bb049259d2ef2b82e", "fuel_budget": 500000000, "imports": ["FindMod", "Self", "Send", "Store", "StoreSize", "StoreWrite"]}
+    {"kind": "module", "name": "ai_plus.wasm", "digest": "30f271c57c2e8963ecfb57e779b921b024d4cd33b3658f50ec0d9aff6034acdd", "fuel_budget": 500000000, "imports": ["FindMod", "Self", "Send", "Store", "StoreSize", "StoreWrite"]},
+    {"kind": "lua", "name": "hats.lua", "digest": "ba776604c1cfaff5bcf9f9a89d3e907ab23efc0b7cd915568a33f37b79838ad7"},
+    {"kind": "lua", "name": "colour.lua", "digest": "0ce66753bce7a9a8af509e3e64a5abeb9ec1cb84adab8cf0be519d292a0bf081", "synced": false},
+    {"kind": "data", "path": "units/armdnhat.fbi", "digest": "f66f688da09100a662c088c60b244d072cdde64c57b67d002dd5e9fcb9058b3c"},
+    {"kind": "data", "path": "units/cordnhat.fbi", "digest": "39d2034efa9d5d94b7a94fe2278db5606d723e09889df62a4ef3e39c3442fa7e"},
+    {"kind": "data", "path": "objects3d/armdnhat.3do", "digest": "27182ceabf050b5d3b56c0e8ac6beef433c28d82ec03a8fc41c96b0343f1b285"},
+    {"kind": "data", "path": "objects3d/cordnhat.3do", "digest": "23b1b7bb1183ed881373c353b34bd1145874403534d414b580a4df9974397c8d"},
+    {"kind": "data", "path": "scripts/armdnhat.cob", "digest": "f922e6ef4077c95a40f86e33b59cebda14716e7fa9548ef10b33f8a49eb1397f"},
+    {"kind": "data", "path": "scripts/cordnhat.cob", "digest": "f922e6ef4077c95a40f86e33b59cebda14716e7fa9548ef10b33f8a49eb1397f"}
   ],
   "hooks": [
-    {"hook": "GameFrame", "part": "ai_plus.wasm", "export": "game_frame", "filter": {"subjects": [0, 3, 6, 9, 12, 15, 18, 21, 24, 27]}},
-    {"hook": "AllowComputerPlay", "part": "ai_plus.wasm", "export": "allow_computer_play"}
+    {"hook": "ComputerTurn", "part": "ai_plus.wasm", "export": "computer_turn"},
+    {"hook": "ComputerTurn", "part": "hats.lua"},
+    {"hook": "GameFrame", "part": "hats.lua"},
+    {"hook": "UnitCreated", "part": "hats.lua"},
+    {"hook": "UnitDamaged", "part": "hats.lua"},
+    {"hook": "UnitDestroyed", "part": "hats.lua"}
   ],
-  "settings": [
-    {"name": "level", "type": "choice", "choices": ["Easy", "Normal", "Fair", "Hard"], "default": "Hard"}
+  "computers": [
+    {"name": "easy", "title": "Darstedly Dan (Easy)"},
+    {"name": "normal", "title": "Darstedly Dan (Normal)"},
+    {"name": "fair", "title": "Darstedly Dan (Fair)"},
+    {"name": "hard", "title": "Darstedly Dan (Hard)"}
   ],
-  "sends": [288, 289, 352],
-  "store": 131072
+  "sends": [288, 289, 352, 96, 99, 356, 357, 363, 391, 392, 395],
+  "store": 184320
 }

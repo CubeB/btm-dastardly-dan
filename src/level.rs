@@ -1,4 +1,4 @@
-//! The level of difficulty: the mod's setting `level`, the same for all the players it plays for.
+//! The level of difficulty: each is one of the mod's `computers`, or a choice of the setting `level` in `mod-0.5`.
 //!
 //! A level is easier by what the player does, never by what it is given.
 
@@ -32,7 +32,7 @@ const HARD: Level = Level {
     strike: knob!("STRIKE", 8) as u32,
 };
 
-/// The levels, in the order of the setting's `choices` in `mod.json`.
+/// The levels, in the order of the `computers`, and of the setting's `choices`, in `mod.json`.
 const LEVELS: [Level; 4] = [
     // Easy: as normal, with no D-gun, no gun towers, and a strike on the commander only by a wave of twelve.
     Level { fog: false, air: 0, raid: 0, dgun: 0, towers: 0, strike: 12 },
@@ -45,15 +45,16 @@ const LEVELS: [Level; 4] = [
 
 static mut CHOSEN: Level = HARD;
 
-/// The level of the match, once `begin` has read it.
+/// The level of the player whose pass it is.
 pub fn level() -> Level {
     // SAFETY: the module runs on one thread; only `begin` writes.
     unsafe { *(&raw const CHOSEN) }
 }
 
-/// Reads the match's level, at the start of a call.
-pub fn begin() {
-    let chosen = LEVELS[(crate::keep::setting(0) as usize).min(LEVELS.len() - 1)];
+/// Takes the level of a player by its place in the list, at the start of its pass.
+pub fn begin(computer: u32) {
+    let chosen = LEVELS[(computer as usize).min(LEVELS.len() - 1)];
+    let chosen = if crate::dan::on() { crate::dan::level(chosen) } else { chosen };
     // SAFETY: as `level`.
     unsafe { CHOSEN = chosen }
 }

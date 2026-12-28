@@ -66,6 +66,19 @@ const HOLD_NEAR: i32 = 5;
 /// The most units of a guard that are told apart.
 const GUARDS: usize = 64;
 
+// Dan's numbers for the same (`dan.rs`): more stays at home, a wave leaves for less risk and comes home sooner.
+const DAN_GARRISON: u32 = knob!("DAN_GARRISON", 4) as u32;
+const DAN_GARRISON_SHARE: f32 = knob!("DAN_GARRISON_SHARE", 0.25);
+const DAN_WAVE_ODDS: f32 = knob!("DAN_WAVE_ODDS", 1.4);
+const DAN_FAILED: f32 = knob!("DAN_FAILED", 0.6);
+/// So many tenths of a wave are at a stop of its way before it goes on.
+const DAN_TOGETHER: u32 = knob!("DAN_TOGETHER", 6) as u32;
+
+/// How many times as strong as what guards its target a wave is to be.
+pub fn odds() -> f32 {
+    dan::or(DAN_WAVE_ODDS, WAVE_ODDS)
+}
+
 /// How the base stands: what attacks it, and what is there to defend it.
 #[derive(Clone, Copy)]
 pub struct Base {
@@ -101,7 +114,7 @@ impl Base {
 
     /// Whether the attackers are more than the guard, the towers and the commander can meet.
     fn overrun(&self) -> bool {
-        self.attackers >= RECALL_LEAST && self.attack > RECALL_ODDS * self.defence()
+        self.attackers >= dan::or(3, RECALL_LEAST) && self.attack > dan::or(0.7, RECALL_ODDS) * self.defence()
     }
 
     /// Whether the guard by itself is weaker than the attackers, or not yet clearly stronger when it was `already`.
@@ -116,7 +129,7 @@ fn dgun(def: Def) -> f32 {
 }
 
 /// The power of an enemy unit as the player knows it.
-fn power_of(k: &sight::Known) -> f32 {
+pub fn power_of(k: &sight::Known) -> f32 {
     (if k.visible { power(k.unit) } else { k.power() }) + dgun(k.def)
 }
 
@@ -194,9 +207,9 @@ pub fn guard<I: Iterator<Item = Unit>>(world: &World, memory: &Memory, base: &Ba
     if base.units < GARRISON_AFTER {
         return guard;
     }
-    let needed = (GARRISON_SHARE * base.army).max(if full { 0.0 } else { base.gathered });
+    let needed = (dan::or(DAN_GARRISON_SHARE, GARRISON_SHARE) * base.army).max(if full { 0.0 } else { base.gathered });
     let mut strength = 0.0;
-    while guard.count < GUARDS && ((guard.count as u32) < GARRISON || strength < needed) {
+    while guard.count < GUARDS && ((guard.count as u32) < dan::or(DAN_GARRISON, GARRISON) || strength < needed) {
         let left = army().filter(|u| !memory.in_wave(*u) && !guard.has(*u) && distance(u.cell(), world.home) <= DEFEND);
         let Some(next) = left.min_by_key(|u| (goes(u.def()), distance(u.cell(), world.home))) else { break };
         guard.units[guard.count] = next.number() as u16;
@@ -209,7 +222,7 @@ pub fn guard<I: Iterator<Item = Unit>>(world: &World, memory: &Memory, base: &Ba
 /// The enemy's armed units that `choose` tells apart: of more, each counts with the nearest one listed.
 const ARMED_LISTED: usize = 128;
 
-fn guards_of(k: &sight::Known) -> bool {
+pub fn guards_of(k: &sight::Known) -> bool {
     k.def.armed() && !k.def.flies() && !k.unfinished && k.fresh()
 }
 
@@ -223,7 +236,7 @@ pub fn guarded(slot: u32, at: Cell) -> f32 {
 #[inline(never)]
 pub fn choose(slot: u32, world: &World, strength: f32) -> Option<Unit> {
     let target = world.target?;
-    if guarded(slot, sight::cell(slot, target)) * WAVE_ODDS <= strength {
+    if guarded(slot, sight::cell(slot, target)) * odds() <= strength {
         return Some(target);
     }
     let mut armed = [(Cell { x: 0, y: 0 }, 0.0f32); ARMED_LISTED];
@@ -238,13 +251,13 @@ pub fn choose(slot: u32, world: &World, strength: f32) -> Option<Unit> {
     }
     let afoot = afoot(Player::of_slot(slot), world.home);
     let mut best: Option<(i32, Unit)> = None;
-    for k in sight::enemy(slot).filter(|k| !k.def.mobile()) {
+    for k in sight::enemy(slot).filter(|k| !k.def.mobile() && dan::hunts(k.unit.owner())) {
         let d = distance(k.cell, world.home);
         if best.is_some_and(|(b, _)| d >= b) || k.unit.submerged() || !(world.split || walks(afoot, world.home, k.cell)) {
             continue;
         }
         let guard: f32 = armed[..count].iter().filter(|(c, _)| distance(*c, k.cell) <= GUARD).map(|(_, p)| p).sum();
-        if guard * WAVE_ODDS <= strength {
+        if guard * odds() <= strength {
             best = Some((d, k.unit));
         }
     }
@@ -264,10 +277,32 @@ fn arrives(slot: u32, lead: Unit, target: Cell) -> bool {
         || sight::enemy(slot).any(|k| guards_of(&k) && (!k.def.mobile() || k.def.is_commander()) && distance(k.cell, at) <= (k.def.steady_range() >> 4) + REACH_MARGIN)
 }
 
+/// How often Dan looks for a target while his next wave waits for one it is strong enough for, in passes.
+const DAN_LOOKS: u32 = 6;
+
 impl Memory {
+    /// `choose` for a wave whose first unit is `lead`, that is out already or waits to leave. Dan's goes for what is worth most,
+    /// by the way on which least fires at it (`route`); the others' for what is nearest.
+    pub fn choose(&mut self, slot: u32, world: &World, strength: f32, lead: Option<Unit>, out: bool, now: u32) -> Option<Unit> {
+        if !dan::on() || terrain::block_side() == 0 {
+            return choose(slot, world, strength);
+        }
+        self.route = crate::route::NO_ROUTE;
+        if !out && (now / 30) % DAN_LOOKS != 0 {
+            return None;
+        }
+        world.target?;
+        let from = lead.map_or(world.home, Unit::cell);
+        let afoot = afoot(Player::of_slot(slot), world.home);
+        let (goal, route) = crate::route::choose(slot, world, strength, from, odds(), |to| walks(afoot, world.home, to))?;
+        self.route = route;
+        Some(goal)
+    }
+
     /// The wave's target (`WAVE_ODDS`), while it stands and the player knows of it.
+    /// (Dan: and while its owner is the one he goes for.)
     pub fn goal(&self, slot: u32) -> Option<Unit> {
-        let unit = Unit::at_number(self.goal).filter(|u| u.kind() == self.goal_kind && u.owner() != slot)?;
+        let unit = Unit::at_number(self.goal).filter(|u| u.kind() == self.goal_kind && u.owner() != slot && dan::hunts(u.owner()))?;
         sight::known(slot, unit).map(|_| unit)
     }
 
@@ -292,6 +327,33 @@ impl Memory {
     pub fn gather<I: Iterator<Item = Unit>>(&mut self, slot: u32, home: Cell, target: Cell, now: u32, army: impl Fn() -> I) -> bool {
         let wave = || army().filter(|u| self.in_wave(*u));
         let count = wave().count() as u32;
+        // Dan: from stop to stop of the way, and from the last one in.
+        if let Some((stop, last)) = self.route.stop() {
+            if self.place != Some(stop) {
+                self.place = Some(stop);
+                self.gather_at = now;
+                self.gathering = count;
+                return true;
+            }
+            let there = wave().filter(|u| distance(u.cell(), stop) <= STAGE_NEAR).count() as u32;
+            let able = wave().filter(|u| !u.stranded()).count() as u32;
+            // It waits from when the first is there, for longer at the last stop; one that lost a unit goes on at once.
+            if there == 0 {
+                self.gather_at = now;
+            }
+            let waited = now.wrapping_sub(self.gather_at) >= if last { GATHER_WAIT } else { GATHER_WAIT / 2 };
+            if able > 0 && 10 * there < if last { STAGE_SHARE } else { DAN_TOGETHER } * able && !waited && !(there > 0 && count < self.gathering) {
+                return false;
+            }
+            self.route.pass_stop();
+            match self.route.stop() {
+                Some((next, _)) => self.place = Some(next),
+                None => self.staged = true,
+            }
+            self.gather_at = now;
+            self.gathering = count;
+            return true;
+        }
         let Some(at) = self.place else {
             let lead = wave().min_by_key(|u| distance(u.cell(), target)).filter(|u| arrives(slot, *u, target));
             if distance(home, target) <= STAGE_OUT + RALLY_OUT {
@@ -313,7 +375,7 @@ impl Memory {
 
     /// Whether the wave has lost so much since it went in that it will not take its target (`GATHER`).
     pub fn failing(&self, slot: u32, strength: f32, target: Cell) -> bool {
-        GATHER && self.staged && !self.striking && strength <= FAILED * self.went && strength < FAIL_ODDS * guarded(slot, target)
+        GATHER && self.staged && !self.striking && strength <= dan::or(DAN_FAILED, FAILED) * self.went && strength < FAIL_ODDS * guarded(slot, target)
     }
 
     /// Whether the wave is to come home and defend (`RECALL`): not for a raid, not from a commander it is about to kill,

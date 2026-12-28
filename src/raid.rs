@@ -36,6 +36,7 @@
 use crate::level::{fog, level};
 use crate::keep::THREATS as TABLE;
 use crate::army::{self, World};
+use crate::dan;
 use crate::game::{self, Cell, Def, Player, Unit};
 use crate::knob::knob;
 use crate::sight;
@@ -122,6 +123,24 @@ const LOOKERS: u32 = knob!("RAID_LOOK", 1) as u32;
 /// its commander and its army are there, and what the raiders are after is away from them.
 const LOOK_OUT: i32 = knob!("RAID_LOOK_OUT", 48) as i32;
 
+/// Dan's raiders are scouts (`scouts`). Two of them look at places at least this many cells apart, no nearer an enemy's start than
+/// so many cells, once its base has been found. One that is lost is not replaced for so many ticks.
+const DAN_APART: i32 = knob!("DAN_SCOUTS_APART", 48) as i32;
+const DAN_LOOK_OUT: i32 = knob!("DAN_LOOK_OUT", 20) as i32;
+const DAN_REST: u32 = knob!("DAN_SCOUTS_REST", 900) as u32;
+/// How many of Dan's scouts are told apart.
+const DAN_MOST: usize = 3;
+
+/// Where one of Dan's scouts goes to look, the nearest it has been to the place, in world units, and when it last came nearer.
+#[derive(Clone, Copy)]
+struct Look {
+    to: Option<Cell>,
+    nearest: i32,
+    at: u32,
+}
+
+const NO_LOOK: Look = Look { to: None, nearest: i32::MAX, at: 0 };
+
 #[derive(Clone, Copy)]
 struct Raider {
     unit: Unit,
@@ -165,6 +184,9 @@ struct Party {
     /// Where raiders were fired at by something not seen, and when (`Level::fog`).
     unseen: [Option<([i32; 2], u32)>; UNSEEN],
     unseen_count: usize,
+    /// Dan: where each of his scouts goes to look, and when he last lost one.
+    looks: [Look; DAN_MOST],
+    lost_at: Option<u32>,
     /// For the trace: raiders enlisted and lost, the ticks the lost ones lived, the targets left for danger, and the
     /// extractors and other targets killed.
     made: u32,
@@ -190,6 +212,8 @@ const NO_PARTY: Party = Party {
     look_at: 0,
     unseen: [None; UNSEEN],
     unseen_count: 0,
+    looks: [NO_LOOK; DAN_MOST],
+    lost_at: None,
     made: 0,
     lost: 0,
     lost_away: 0,
@@ -571,6 +595,7 @@ pub fn pass(slot: u32, wave: &army::Memory, world: &World, now: u32) {
                 p.lost += 1;
                 p.lost_away += raider.away as u32;
                 p.lived = p.lived.wrapping_add(now.wrapping_sub(raider.since));
+                p.lost_at = Some(now);
                 *held = None;
             }
         }
@@ -580,7 +605,8 @@ pub fn pass(slot: u32, wave: &army::Memory, world: &World, now: u32) {
     // the water, as a wave is.
     let goes = |def: Def| if world.split { terrain::crosses(def) } else { !def.flies() };
     let based = |unit: &Unit| cells(unit.cell(), world.home) <= ENLIST;
-    while p.count() < size() {
+    let resting = dan::on() && p.lost_at.is_some_and(|at| now.wrapping_sub(at) < DAN_REST);
+    while p.count() < size() && !resting {
         let mut best: Option<(f32, Unit)> = None;
         // Air arm: but not from the bombers it keeps where the land is split (`air::keeps`).
         let kept = |unit: &Unit| world.split && crate::air::keeps(unit.def(), world);
@@ -628,6 +654,9 @@ pub fn pass(slot: u32, wave: &army::Memory, world: &World, now: u32) {
         for (def, pos, _) in sight::commanders(slot).filter(|&(_, _, guess)| guess) {
             field.add(Threat { unit: None, pos, reach: commander_reach(def) + MARGIN + GUESS, power: None });
         }
+    }
+    if dan::on() {
+        return scouts(p, field, slot, world, now);
     }
     // The enemy commander that the targets are chosen far from: with `Level::fog`, where it is taken to be.
     let commander = if fog() { sight::commanders(slot).map(|(_, at, _)| at).next() } else { world.commander.map(place) };
@@ -690,6 +719,60 @@ pub fn pass(slot: u32, wave: &army::Memory, world: &World, now: u32) {
         }
     }
     pass_on(p, slot, world, field, commander, now);
+}
+
+/// Whether Dan is short of a scout: a factory makes a fast and cheap one then (`plan::produce`).
+pub fn scout_wanted(slot: u32, now: u32) -> bool {
+    let p = party(slot);
+    dan::on() && p.count() < size() && p.lost_at.is_none_or(|at| now.wrapping_sub(at) >= DAN_REST / 2)
+}
+
+/// Dan's raiders raid nobody: each goes its own way to look, where nothing of his has looked for a while, near the enemy he goes for
+/// first (`sight::look_point`), by a way clear of what is known to be dangerous. So his army knows what to go for and which way
+/// round, and he which side an attack comes from. While an enemy is known to be at the base they keep on looking: they are no
+/// fighters.
+fn scouts(p: &mut Party, field: &Field, slot: u32, world: &World, now: u32) {
+    let rally = world.front;
+    for i in 0..DAN_MOST {
+        let Some(raider) = p.raiders[i] else {
+            p.looks[i] = NO_LOOK;
+            continue;
+        };
+        let unit = raider.unit;
+        let (from, strength) = (place(unit), army::power(unit));
+        // Until something of an enemy's has been seen its start is what to look at, and nothing is known to be there.
+        let found = sight::enemy(slot).any(|k| !k.def.mobile() && dan::hunts(k.unit.owner()));
+        let (count, keep_out) = if found { (field.count, DAN_LOOK_OUT) } else { (field.seen, 0) };
+        let others = p.looks;
+        let apart = |at: Cell| others.iter().enumerate().all(|(j, look)| j == i || look.to.is_none_or(|to| cells(to, at) >= DAN_APART));
+        let crosses = terrain::crosses(unit.def());
+        let clear = |at: Cell| {
+            (crosses || terrain::joined(unit.cell(), at)) && !field.danger_of(count, middle(at), strength) && field.clear_of(count, from, middle(at), strength)
+        };
+        let to = sight::look_point(slot, unit.cell(), keep_out, |at| apart(at) && clear(at)).or_else(|| sight::look_point(slot, unit.cell(), keep_out, clear));
+        let look = &mut p.looks[i];
+        if look.to != to {
+            *look = Look { to, nearest: i32::MAX, at: now };
+        }
+        let Some(to) = to else {
+            retreat(unit, rally, field, strength);
+            continue;
+        };
+        let near = far(from, middle(to)) as i32;
+        if near + 16 < look.nearest {
+            (look.nearest, look.at) = (near, now);
+        } else if now.wrapping_sub(look.at) >= STALLED {
+            // No way there: the next.
+            sight::pass_over(slot, to);
+            *look = NO_LOOK;
+        }
+        if field.danger_of(field.seen, from, strength) && !field.clear_of(count, from, middle(to), strength) {
+            retreat(unit, rally, field, strength);
+        } else if unit.going_to() != Some(to) {
+            game::order_move(unit, army::world_pos(to));
+        }
+    }
+    trace(p, field, None, None);
 }
 
 /// The rest of a pass of a party that has set out, once the target it had has been looked at again: a target is

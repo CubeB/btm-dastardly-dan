@@ -6,12 +6,13 @@
 
 use crate::army::World;
 use crate::audit;
+use crate::dan;
 use crate::game::{self, Cell, Def, Player, Unit};
 use crate::knob::knob;
 use crate::roulette::{offers, Offer};
 use crate::terrain;
 
-/// Second tier (`tier::ON`): the advanced factory, its constructor and what that builds. A part of the plan, so that
+/// Second tier (`tier::on`): the advanced factory, its constructor and what that builds. A part of the plan, so that
 /// it uses the plan's sites and census; every place that asks it is marked "Second tier".
 #[path = "tier.rs"]
 mod tier;
@@ -326,7 +327,6 @@ pub fn begin() {
     unsafe {
         HELD_COUNT = 0;
         TAKEN_COUNT = 0;
-        OWNED = [0; KINDS];
     }
     sea::begin();
     tier::begin();
@@ -338,13 +338,11 @@ fn held() -> &'static [(Cell, Cell)] {
     unsafe { &(&*(&raw const HELD_AT))[..HELD_COUNT] }
 }
 
-/// How many of each unit type the player has, finished or not. One table for the pass in hand.
-const KINDS: usize = 1024;
-static mut OWNED: [u16; KINDS] = [0; KINDS];
+/// How many of each unit type the player has, finished or not: the table `keep::OWNED`, of the pass in hand.
+pub const KINDS: usize = 1024;
 
 fn owned(kind: u32) -> u32 {
-    // SAFETY: the module runs on one thread, and the table is written only by `census`, which has returned.
-    unsafe { (&raw const OWNED).cast::<u16>().add(kind as usize % KINDS).read() as u32 }
+    crate::keep::OWNED.get(kind as usize % KINDS) as u32
 }
 
 /// Where the player's extractors stand, finished or not: a deposit with one on it is not looked at again.
@@ -422,10 +420,9 @@ fn census(player: Player, memory: &mut Memory, now: u32) -> Census {
         unfinished: Some8::NONE,
         built: 0,
     };
-    // SAFETY: the module runs on one thread, and nothing reads the table while it is filled.
-    let table = unsafe { &mut *(&raw mut OWNED) };
+    let table = &crate::keep::OWNED;
     table.fill(0);
-    // SAFETY: as the table above.
+    // SAFETY: the module runs on one thread, and nothing reads the table while it is filled.
     let (taken, taken_count) = unsafe { (&mut *(&raw mut TAKEN_AT), &mut *(&raw mut TAKEN_COUNT)) };
     *taken_count = 0;
     // SAFETY: as the table above.
@@ -434,7 +431,7 @@ fn census(player: Player, memory: &mut Memory, now: u32) -> Census {
     for unit in player.units() {
         let def = unit.def();
         let kind = unit.kind() as usize % KINDS;
-        table[kind] = table[kind].saturating_add(1);
+        table.set(kind, table.get(kind).saturating_add(1));
         if def.is_commander() {
             c.commander = Some(unit);
         }
@@ -510,6 +507,23 @@ const ENERGY_LEAD: u32 = knob!("ENERGY_LEAD", 1) as u32;
 const FACTORIES: u32 = knob!("FACTORIES", 5) as u32;
 /// The gun towers of a base: this many for each factory, and no more than `Level::towers`.
 const TOWERS_EACH: u32 = knob!("TOWERS_EACH", 1) as u32;
+/// Dan's (`dan.rs`), and below what health his commander goes home.
+const DAN_TOWERS_EACH: u32 = knob!("DAN_TOWERS_EACH", 3) as u32;
+/// He has one more gun tower in front of his base for every this many seconds of the match.
+const DAN_TOWER_EVERY: u32 = knob!("DAN_TOWER_EVERY", 100) as u32;
+/// So many towers for each of his extractors.
+const DAN_PER_EXTRACTOR: f32 = knob!("DAN_PER_EXTRACTOR", 0.5);
+/// The metal makers he runs in his base; and until when, in seconds, his commander too goes far out for an extractor.
+const DAN_MAKERS: u32 = knob!("DAN_MAKERS", 8) as u32;
+const DAN_FAR: u32 = knob!("DAN_FAR", 300) as u32;
+/// How far from his base he goes for one after that, in cells.
+const DAN_LEASH: i32 = knob!("DAN_LEASH", 48) as i32;
+/// With fewer extractors than this the next one comes before all else.
+const DAN_EXTRACTORS: u32 = knob!("DAN_EXTRACTORS", 8) as u32;
+const DAN_AHEAD: u32 = knob!("DAN_AHEAD", 2) as u32;
+/// He makes a fighting unit for every so many towers whatever the metal (`PRODUCE_GATE`), or the towers would take it all.
+const DAN_UNITS: f32 = knob!("DAN_UNITS", 1);
+const DAN_HURT: u32 = knob!("DAN_HURT", 75) as u32;
 /// Metal makers are built while energy is to spare, to this many.
 const MAKERS: u32 = knob!("MAKERS", 4) as u32;
 /// The energy that must be coming in beyond what is used before a metal maker is built.
@@ -612,6 +626,18 @@ fn wants(player: Player, c: &Census, memory: &Memory, now: u32) -> [Option<Want>
     if factories == 0 {
         add(Want::Factory);
     }
+    // Dan: with few extractors left the next one comes first, and what costs much waits: everything he begins shares the metal, and
+    // with little coming in none of it would ever be finished.
+    let poor = dan::on() && factories > 0 && extractors < DAN_EXTRACTORS;
+    if poor {
+        add(Want::Extractor);
+    }
+    // Dan: his gun towers come one after another from the first factory on, before what the others build first, but only as
+    // many as he has the extractors for, and not far ahead of the units that are to go out one day.
+    let paid = !dan::on() || (towers + 1) as f32 <= DAN_PER_EXTRACTOR * extractors as f32;
+    if dan::on() && paid && c.factories > 0 && towers <= c.fighters + DAN_AHEAD && towers < (now / (30 * DAN_TOWER_EVERY)).min(crate::level::level().towers) {
+        add(Want::Tower);
+    }
     // Energy before it runs out (`ENERGY_KEEP`): the store is what the commander's D-gun fires from, and with the
     // rule above alone more energy is wanted only once the store is nearly empty.
     if ENERGY_KEEP > 0.0 && factories > 0 && player.energy() < ENERGY_KEEP * player.energy_capacity() && income < ENERGY_MARGIN * usage {
@@ -625,26 +651,26 @@ fn wants(player: Player, c: &Census, memory: &Memory, now: u32) -> [Option<Want>
     if crate::air::energy_wanted() {
         add(Want::Energy);
     }
-    if crate::air::plant_wanted() && memory.pending(Want::Factory, now) == 0 {
+    if !poor && crate::air::plant_wanted() && memory.pending(Want::Factory, now) == 0 {
         add(Want::Factory);
     }
     // Sea: a shipyard as the next factory, where ships reach the enemy.
-    if sea::yard_wanted() && memory.pending(Want::Factory, now) == 0 {
+    if !poor && sea::yard_wanted() && memory.pending(Want::Factory, now) == 0 {
         add(Want::Factory);
     }
     if energy_short && player.energy() < 0.5 * player.energy_capacity() && energy <= extractors + ENERGY_LEAD {
         add(Want::Energy);
     }
-    if towers < (TOWERS_EACH * c.factories).min(crate::level::level().towers) && player.metal() >= 0.15 * player.metal_capacity() {
+    if paid && towers < (dan::or(DAN_TOWERS_EACH, TOWERS_EACH) * c.factories).min(crate::level::level().towers) && player.metal() >= 0.15 * player.metal_capacity() {
         add(Want::Tower);
     }
     // Guard: a gun tower over an outpost, once the opening is over.
-    if guard::wanted(now) && factories > 0 {
+    if guard::wanted(now) && factories > 0 && paid {
         add(Want::Post);
     }
     // Another factory while metal piles up, or (`FACTORY_INCOME`) when more metal comes in than the factories can use.
     let outgrown = FACTORY_INCOME > 0.0 && player.metal_income() >= FACTORY_INCOME * factories as f32;
-    if (metal_rich || outgrown) && factories < FACTORIES {
+    if !poor && (metal_rich || outgrown) && factories < FACTORIES {
         add(Want::Factory);
     }
     // Vent: a geothermal plant on a free vent, one at a time.
@@ -665,7 +691,7 @@ fn wants(player: Player, c: &Census, memory: &Memory, now: u32) -> [Option<Want>
     if crate::energy::wanted() {
         add(Want::Energy);
     }
-    if energy_full && income - usage >= MAKER_SPARE && !metal_rich && makers < MAKERS {
+    if energy_full && income - usage >= MAKER_SPARE && !metal_rich && makers < dan::or(DAN_MAKERS, MAKERS) {
         add(Want::Maker);
     }
     if income < 1.15 * usage && player.energy() < 0.5 * player.energy_capacity() {
@@ -1193,6 +1219,9 @@ fn build(builder: Unit, want: Want, far: bool, player: Player, memory: &mut Memo
             Want::Extractor => {
                 let (site, looked) = extractor_site(def, builder, far, Some(memory), now);
                 unsafe_seen |= looked.unsafe_seen;
+                // Dan: once the opening is over his commander leaves the extractors far from the base to the constructors.
+                let leashed = dan::on() && now >= 30 * DAN_FAR && builder.def().is_commander();
+                let site = site.filter(|&at| !leashed || distance(at, world.home) <= DAN_LEASH);
                 if audit::ON {
                     // With no site: whether the kept sites are why, and whether there is one anywhere on the map.
                     let whole = game::map_size().x.max(game::map_size().y);
@@ -1239,7 +1268,7 @@ fn build(builder: Unit, want: Want, far: bool, player: Player, memory: &mut Memo
     // A search for an extractor's site that found none: with too few extractors, the start has no deposit (`barren`).
     memory.dry |= want == Want::Extractor && !unsafe_seen;
     // Second tier: a constructor with no deposit left in its reach is one of the signs that the first tier is built.
-    if tier::ON && want == Want::Extractor && !unsafe_seen {
+    if tier::on() && want == Want::Extractor && !unsafe_seen {
         tier::no_deposit(builder, memory, now);
     }
     false
@@ -1307,6 +1336,30 @@ fn worth_of(offer: &Offer, def: Def, factory: Def) -> f32 {
     worth(def) * offer.better(factory)
 }
 
+/// Dan's scouts: after so many fighting units, for at most this much metal.
+const DAN_BEFORE_SCOUT: u32 = knob!("DAN_BEFORE_SCOUT", 2) as u32;
+const DAN_SCOUT_COST: f32 = knob!("DAN_SCOUT_COST", 130);
+/// His radar tower: from so many extractors on, one that reaches the middle of his base.
+const DAN_RADAR_AFTER: u32 = knob!("DAN_RADAR_AFTER", 4) as u32;
+
+/// Whether a factory is at work on a unit cheap enough to be a scout: one is ordered at a time.
+fn scout_coming(player: Player) -> bool {
+    player.units().any(|u| u.unfinished() && is_fighter(u.def()) && u.def().metal_cost() <= DAN_SCOUT_COST)
+}
+
+/// Dan's radar tower, which sees an attack come: the cheapest building that is there for its radar.
+fn radar(builder: Unit, c: &Census, player: Player, memory: &Memory, world: &World, now: u32) -> Option<u32> {
+    let is_radar = |d: Def| !d.mobile() && d.radar() > 0 && !d.armed() && !d.is_builder() && !d.needs_water() && !d.extracts_metal();
+    let have = |u: &Unit| {
+        let kind = u.order().filter(|o| u.def().mobile() && o.kind() == game::ORDER_BUILD).map_or(u.def(), |o| Def::of_kind(o.build_kind()));
+        is_radar(kind) && distance(u.cell(), world.home) <= kind.radar() / 16
+    };
+    if !dan::on() || c.extractors < DAN_RADAR_AFTER || c.towers == 0 || memory.pending(Want::OtherTower, now) > 0 || player.units().any(|u| have(&u)) {
+        return None;
+    }
+    builder.def().builds().filter(|&k| is_radar(Def::of_kind(k))).min_by(|&a, &b| Def::of_kind(a).metal_cost().total_cmp(&Def::of_kind(b).metal_cost()))
+}
+
 /// What an idle factory makes next: a constructor while the player is short of them, then of the fighting units worth
 /// making the one the player has fewest of for its worth.
 fn produce(factory: Unit, player: Player, c: &Census, world: &World) -> Option<Offer> {
@@ -1328,6 +1381,13 @@ fn produce(factory: Unit, player: Player, c: &Census, world: &World) -> Option<O
             return Some(made);
         }
     }
+    // Dan: a scout, the fastest for what it costs, of those worth little as fighters too.
+    if c.fighters >= DAN_BEFORE_SCOUT && crate::raid::scout_wanted(player.slot(), game::ticks()) && !scout_coming(player) {
+        let quick = |d: Def| is_wanted_fighter(d, world) && d.metal_cost() <= DAN_SCOUT_COST;
+        if let Some(made) = best_of(factory, quick, |_, d| d.speed() * (d.sight() as f32 + 100.0) / (d.metal_cost() + 60.0)) {
+            return Some(made);
+        }
+    }
     // Air arm: an aircraft plant makes bombers only, and any factory the anti-air units first (`air::AIR`, `air::AA`).
     if let Some(made) = crate::air::produce(factory, player, world) {
         return made;
@@ -1337,8 +1397,13 @@ fn produce(factory: Unit, player: Player, c: &Census, world: &World) -> Option<O
     if shared == Some(false) {
         return None;
     }
+    // Dan: with an advanced factory that is where the units come from.
+    if tier::yields(factory, player, c.fighters) {
+        return None;
+    }
     // Units are made while there is metal to spare or more coming in than going out.
-    if shared.is_none() && PRODUCE_GATE && player.metal() < 0.1 * player.metal_capacity() && player.metal_income() <= player.metal_usage() {
+    let behind = dan::on() && (c.fighters as f32) < DAN_UNITS * c.towers as f32 + 1.0;
+    if !behind && shared.is_none() && PRODUCE_GATE && player.metal() < 0.1 * player.metal_capacity() && player.metal_income() <= player.metal_usage() {
         return None;
     }
     // The energy kept for the commander's D-gun is not the factory's to spend.
@@ -1368,6 +1433,11 @@ fn produce(factory: Unit, player: Player, c: &Census, world: &World) -> Option<O
 
 /// Below this share of its health the commander goes home, and an enemy this near it sends it home too, in cells.
 const COMMANDER_HURT: u32 = 60;
+
+fn hurt() -> u32 {
+    dan::or(DAN_HURT, COMMANDER_HURT)
+}
+
 const COMMANDER_THREAT: i32 = 24;
 /// The commander is home within this many cells of the base, and is sent there no more often than every 5 seconds.
 const HOME_NEAR: i32 = 10;
@@ -1431,7 +1501,7 @@ fn recall_commander(commander: Unit, memory: &mut Memory, world: &World, now: u3
     // Out of the blast of a commander's death (`FLEE`): away from the enemy commander, wherever the two are.
     if FLEE > 0 {
         let fled = core::mem::take(&mut memory.fled);
-        if let Some(enemy) = world.commander {
+        if let Some(enemy) = world.any_commander {
             let theirs = crate::sight::cell(commander.owner(), enemy);
             let reach = enemy.def().costly_weapon().map_or(0, |(range, _, _)| range);
             let keep = reach.max(enemy.def().death_blast() / 2).max(commander.def().death_blast() / 2) / 16 + FLEE;
@@ -1456,7 +1526,7 @@ fn recall_commander(commander: Unit, memory: &mut Memory, world: &World, now: u3
     // Sight: an enemy is where the player takes it to be (`sight::cell`).
     let near = |enemy: Option<Unit>| enemy.is_some_and(|enemy| distance(crate::sight::cell(commander.owner(), enemy), at) <= COMMANDER_THREAT);
     // Air arm: the commander goes home from the enemy's aircraft as well (`air::AA`).
-    let home = if commander.health_percent() < COMMANDER_HURT || near(world.commander) || crate::air::raided(commander) {
+    let home = if commander.health_percent() < hurt() || near(world.any_commander) || crate::air::raided(commander) {
         HOME_NEAR
     } else if near(world.intruder) {
         HOME_RAIDED
@@ -1482,7 +1552,7 @@ fn recall_commander(commander: Unit, memory: &mut Memory, world: &World, now: u3
 pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
     let player = Player::of_slot(slot);
     // Second tier: which of the player's units are of it, before the census leaves them out.
-    if tier::ON {
+    if tier::on() {
         tier::look(player, memory, world, now);
     }
     // Danger: the constructors that have to leave do so before the census, which counts them as busy then.
@@ -1532,6 +1602,8 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
             let tower = crate::air::tower(builder, world).is_some_and(|(kind, around)| build_around(builder, kind, around, player, memory, now));
             // Sea: a tower on water against the enemy's ships comes before the wants while they come near.
             let tower = tower || sea::tower(builder).is_some_and(|(kind, around)| build_around(builder, kind, around, player, memory, now));
+            // Dan: a radar tower.
+            let tower = tower || radar(builder, &c, player, memory, world, now).is_some_and(|kind| build_around(builder, kind, world.home, player, memory, now));
             // Second tier: the advanced factory comes before the wants once the first tier is running.
             let tower = tower || tier::factory(builder, player, memory, &c, world, now);
             let mut busy = tower || wants(player, &c, memory, now).into_iter().flatten().any(|want| build(builder, want, false, player, memory, world, now));
@@ -1552,7 +1624,7 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
                     }
                 }
             }
-            if !busy && IDLE_FAR && builder.def().is_commander() && !work::homebound(builder) {
+            if !busy && IDLE_FAR && (!dan::on() || now < 30 * DAN_FAR) && builder.def().is_commander() && !work::homebound(builder) {
                 busy = build(builder, Want::Extractor, true, player, memory, world, now);
             }
             // Work: with nothing to build and nothing to help, a factory is guarded.
@@ -1565,7 +1637,7 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
         audit::end();
     }
     // Second tier: its account of the metal, and work for the advanced constructor.
-    if tier::ON {
+    if tier::on() {
         tier::pass(player, memory, &c, world, now);
     }
     // Factory Roulette: what was rolled is put away and the dice are rolled before the factories are given work.

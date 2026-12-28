@@ -16,11 +16,52 @@
 
 use super::{distance, fits, Census, Want};
 use crate::army::World;
+use crate::dan;
 use crate::game::{self, Cell, Def, Player, Unit};
 use crate::knob::knob;
+use crate::sight;
 
-/// Whether the player builds the second tier.
-pub const ON: bool = knob!("TIER2", 0) != 0.0;
+/// Whether the player builds the second tier. Dan does.
+const ALL: bool = knob!("TIER2", 0) != 0.0;
+
+pub fn on() -> bool {
+    ALL || (dan::on() && knob!("DAN_TIER2", 1) != 0.0)
+}
+
+// Dan's numbers for the same (`dan.rs`). He goes for the second tier early, but behind his towers: once so many gun towers stand,
+// with fewer extractors and less metal coming in than the others would want first. (Whether that wins matches is not why: it
+// is how he plays.)
+const DAN_TOWERS: u32 = knob!("DAN_TIER2_TOWERS", 2) as u32;
+const DAN_EXTRACTORS: u32 = knob!("DAN_TIER2_EXTRACTORS", 4) as u32;
+const DAN_INCOME: f32 = knob!("DAN_TIER2_INCOME", 4);
+const DAN_FIGHTERS: u32 = knob!("DAN_TIER2_FIGHTERS", 3) as u32;
+const DAN_CALM: u32 = knob!("DAN_TIER2_CALM", 10) as u32;
+/// The share of the metal for his advanced factory and its first constructor, and for what that one builds later: from then on the
+/// factory makes his army.
+const DAN_FIRST: f32 = knob!("DAN_TIER2_FIRST", 0.75);
+const DAN_LATER: f32 = knob!("DAN_TIER2_LATER", 0.45);
+/// The gun towers that only his advanced constructor builds: one first, another for every so many better extractors, and the most.
+/// One costs no more than the metal of so many seconds.
+const DAN_GUNS_PER: u32 = knob!("DAN_GUNS_PER", 1) as u32;
+const DAN_GUNS: u32 = knob!("DAN_GUNS", 7) as u32;
+const DAN_GUN_BEST: f32 = knob!("DAN_GUN_BEST", 300);
+/// A gun that reaches farther than this, in world units, is no tower of defence (a Big Bertha, a missile silo).
+const DAN_GUN_REACH: i32 = 1700;
+/// His better anti-air towers: one for so many of the enemies' armed aircraft that he knows of, and the most.
+const DAN_FLAK_PER: u32 = knob!("DAN_FLAK_PER", 4) as u32;
+const DAN_FLAK: u32 = knob!("DAN_FLAK", 3) as u32;
+/// How far in front of the middle of the base his guns stand, in cells.
+const DAN_GUN_OUT: i32 = knob!("DAN_GUN_OUT", 16) as i32;
+/// With so many fighting units at home the first tier's factories leave the metal to the second's, unless this share of the store is
+/// full.
+const DAN_HOME: u32 = knob!("DAN_TIER2_HOME", 3) as u32;
+const DAN_SPARE: f32 = 0.5;
+
+/// The share of the metal made that is the second tier's while it builds.
+fn share() -> f32 {
+    let stands = seen().factory.is_some_and(|f| !f.unfinished()) && seen().constructors > 0;
+    dan::or(if stands { DAN_LATER } else { DAN_FIRST }, SHARE).clamp(0.0, 1.0)
+}
 /// The first tier is running: this many extractors (or no deposit left within a constructor's reach), this much
 /// metal a second coming in, and a factory with this many fighting units standing. Begun from the 8 metal a second
 /// that eight extractors give, the second tier lost nine matches of twelve: its factory and constructor are a
@@ -183,7 +224,7 @@ fn extractor_of(def: Def) -> Option<(u32, f32)> {
 /// An advanced constructor: a mobile builder whose best extractor takes more than the player's own builders' do.
 /// The plan gives it no work and does not count it among its constructors; its work is given here.
 pub fn advanced(def: Def) -> bool {
-    ON && def.mobile() && extractor_of(def).is_some_and(|(_, rate)| rate > seen().base)
+    on() && def.mobile() && extractor_of(def).is_some_and(|(_, rate)| rate > seen().base)
 }
 
 /// The advanced constructor a building makes: the cheapest that does not fly.
@@ -249,10 +290,10 @@ pub fn look(player: Player, memory: &mut super::Memory, world: &World, now: u32)
     memory.tier.newly = made - memory.tier.made;
     memory.tier.made = made;
     memory.tier.income += (memory.tier.newly - memory.tier.income) / INCOME_PASSES;
-    let broken = memory.tier.income < 0.5 * INCOME;
+    let broken = memory.tier.income < 0.5 * dan::or(DAN_INCOME, INCOME);
     // What the last pass was saving for still stands, for the plan's wants, until this pass has looked again.
     let saving = memory.tier.credit.min(memory.tier.saving).max(0.0);
-    let mut found = Seen { calm: now.wrapping_sub(memory.tier.troubled) >= 30 * CALM, quiet: world.intruder.is_none(), broken, saving, ..NOTHING };
+    let mut found = Seen { calm: now.wrapping_sub(memory.tier.troubled) >= 30 * dan::or(DAN_CALM, CALM), quiet: world.intruder.is_none(), broken, saving, ..NOTHING };
     for unit in player.units() {
         if let Some((_, rate)) = extractor_of(unit.def()).filter(|_| unit.def().mobile()) {
             found.base = found.base.min(rate);
@@ -315,18 +356,20 @@ pub fn no_deposit(builder: Unit, memory: &mut super::Memory, now: u32) {
 /// Whether the first tier is running and the player is left alone: the time to begin the second.
 fn ready(memory: &super::Memory, c: &Census, world: &World, now: u32) -> bool {
     let no_deposit = memory.tier.no_deposit.is_some_and(|tick| now.wrapping_sub(tick) < NO_DEPOSIT_TICKS);
-    let running = (c.extractors >= EXTRACTORS || no_deposit) && memory.tier.income >= INCOME && c.factories > 0 && c.fighters >= FIGHTERS;
+    let enough = (c.extractors >= dan::or(DAN_EXTRACTORS, EXTRACTORS) || no_deposit) && memory.tier.income >= dan::or(DAN_INCOME, INCOME);
+    let running = enough && c.factories > 0 && c.fighters >= dan::or(DAN_FIGHTERS, FIGHTERS) && (!dan::on() || c.towers >= DAN_TOWERS.min(crate::level::level().towers));
     running && seen().calm && world.chance >= AHEAD
 }
 
 /// The advanced factory, as the next thing a builder that can build one builds: once the first tier is running, while
 /// the player has neither the factory nor an advanced constructor. Whether the builder was ordered to.
 pub fn factory(builder: Unit, player: Player, memory: &mut super::Memory, c: &Census, world: &World, now: u32) -> bool {
-    if !ON {
+    if !on() {
         return false;
     }
     let found = seen();
-    if found.factory.is_some() || found.constructors > 0 || found.ordered || !ready(memory, c, world, now) {
+    // Dan's advanced factory makes his army too: he builds it again with its constructor still there.
+    if found.factory.is_some() || (found.constructors > 0 && !dan::on()) || found.ordered || !ready(memory, c, world, now) {
         return false;
     }
     let Some(kind) = factory_of(builder.def()) else { return false };
@@ -345,13 +388,18 @@ fn saved(def: Def, player: Player) -> bool {
 
 /// Whether metal in the store is being saved, and so is not piling up: the plan builds no factory with it.
 pub fn saving() -> bool {
-    ON && seen().saving > 0.0
+    on() && seen().saving > 0.0
 }
 
 /// Orders a builder to build one of a type on the nearest free site around the base, as the plan does.
 fn build_at_base(builder: Unit, kind: u32, want: Want, player: Player, memory: &mut super::Memory, world: &World, now: u32) -> bool {
+    build_near(builder, kind, world.home, want, player, memory, now)
+}
+
+/// The same around another place than the middle of the base.
+fn build_near(builder: Unit, kind: u32, around: Cell, want: Want, player: Player, memory: &mut super::Memory, now: u32) -> bool {
     let def = Def::of_kind(kind);
-    let Some(at) = super::base_site(def, world.home, builder, player, memory, now) else { return false };
+    let Some(at) = super::base_site(def, around, builder, player, memory, now) else { return false };
     order(builder, kind, at, want, memory, now);
     true
 }
@@ -367,7 +415,7 @@ fn order(builder: Unit, kind: u32, at: Cell, want: Want, memory: &mut super::Mem
 
 /// Whether the plan's builders build energy before anything else: the advanced constructor waits for it.
 pub fn energy_wanted(memory: &super::Memory) -> bool {
-    ON && memory.tier.energy_wanted
+    on() && memory.tier.energy_wanted
 }
 
 /// Whether a building is left to the builder it has: the one of the second tier that is being built, while no metal
@@ -375,24 +423,28 @@ pub fn energy_wanted(memory: &super::Memory) -> bool {
 /// them), and while the first tier has broken down and it is being given up.
 pub fn left_alone(building: Unit, player: Player) -> bool {
     let found = seen();
-    ON && found.project == Some(building) && (found.broken || player.metal() < 0.1 * player.metal_capacity())
+    on() && found.project == Some(building) && (found.broken || player.metal() < 0.1 * player.metal_capacity())
 }
 
 /// The constructors the plan keeps beyond its own number: one while one of them is at the advanced factory
 /// (`TIER2_SPARE`), which keeps it from the extractors for minutes.
 pub fn spare() -> u32 {
     let found = seen();
-    (ON && SPARE && (found.ordered || found.factory.is_some_and(Unit::unfinished))) as u32
+    (on() && (SPARE || dan::on()) && (found.ordered || found.factory.is_some_and(Unit::unfinished))) as u32
 }
 
 /// What a factory makes, where the second tier says: an advanced factory makes the one advanced constructor, again
 /// when it is lost, and nothing else.
+/// (Dan's makes the constructor first, and fighting units by the plan's own rule after it, or with an enemy at the base.)
 pub fn produce(factory: Unit) -> Option<Option<u32>> {
-    if !ON {
+    if !on() {
         return None;
     }
     let constructor = makes_advanced(factory.def())?;
     let found = seen();
+    if dan::on() {
+        return (found.constructors == 0 && found.quiet && !found.broken).then_some(Some(constructor));
+    }
     let wanted = found.constructors == 0 && found.quiet && !found.ahead && !found.broken;
     Some(Some(constructor).filter(|&kind| wanted && saved(Def::of_kind(kind), Player::of_slot(factory.owner()))))
 }
@@ -403,7 +455,7 @@ pub fn produce(factory: Unit) -> Option<Option<u32>> {
 /// plan's wait for metal to spare, which the building would never leave them. With an enemy at the base the second
 /// tier has no say.
 pub fn shared(player: Player) -> Option<bool> {
-    if !ON {
+    if !on() {
         return None;
     }
     let found = seen();
@@ -411,6 +463,16 @@ pub fn shared(player: Player) -> Option<bool> {
         return Some(!found.behind || !found.quiet || player.metal() >= 0.1 * player.metal_capacity());
     }
     (found.saving > 0.0 && found.quiet && player.metal() < found.saving).then_some(false)
+}
+
+/// Whether a factory of the first tier leaves the metal to the second's, which makes the better units for it: Dan's, while his
+/// base is quiet and has a guard.
+pub fn yields(factory: Unit, player: Player, fighters: u32) -> bool {
+    if !dan::on() || !on() || makes_advanced(factory.def()).is_some() {
+        return false;
+    }
+    let found = seen();
+    found.factory.is_some_and(|f| !f.unfinished()) && found.quiet && fighters >= DAN_HOME && player.metal() < DAN_SPARE * player.metal_capacity()
 }
 
 /// The end of the plan's pass: the second tier's account of the metal, and work for the advanced constructor.
@@ -421,7 +483,7 @@ pub fn pass(player: Player, memory: &mut super::Memory, c: &Census, world: &Worl
     // what its building has had since then (or more: one that no builder is at falls apart, and the game gives its
     // metal back).
     if t.saving > 0.0 || found.project.is_some() || t.credit < 0.0 {
-        t.credit += SHARE.clamp(0.0, 1.0) * t.newly;
+        t.credit += share() * t.newly;
     }
     let mut to_pay = 0.0;
     match found.project {
@@ -527,6 +589,9 @@ fn work(builder: Unit, player: Player, memory: &mut super::Memory, world: &World
     if !seen().quiet || seen().ahead {
         return 0.0;
     }
+    if dan::on() && defend(builder, player, memory, world, now) {
+        return 0.0;
+    }
     // The energy coming in beyond what is used with every maker on, and with every maker off.
     // Power: the other buildings that are switched with the makers count with them.
     let makers = super::power::draw(player);
@@ -574,6 +639,61 @@ fn work(builder: Unit, player: Player, memory: &mut super::Memory, world: &World
         deposit(builder, extractor, rate, player, memory, now);
     }
     0.0
+}
+
+/// Dan's defences of the second tier: anti-air first where the enemies fly, then a gun for the better extractors he has, each at
+/// the side of the base that another of his enemies would come from. Whether the builder was ordered to build one.
+fn defend(builder: Unit, player: Player, memory: &mut super::Memory, world: &World, now: u32) -> bool {
+    let slot = player.slot();
+    // What the plan's own constructors build is no defence of the second tier.
+    let better = |kind: u32| only_advanced(player, kind);
+    let have = |anti_air: bool| player.units().filter(|u| !u.def().mobile() && u.def().armed() && u.def().anti_air().is_some() == anti_air && better(u.kind())).count() as u32;
+    let affordable = |d: Def| d.metal_cost() <= DAN_GUN_BEST * memory.tier.income;
+    let worth = |d: Def, power: f32| d.max_health() as f32 * power * d.steady_range() as f32 / d.metal_cost().max(1.0);
+    let flying = sight::enemy(slot).filter(|k| k.def.flies() && k.def.armed()).count() as u32;
+    let mut best: Option<(u32, f32)> = None;
+    let flak = (flying / DAN_FLAK_PER.max(1)).min(DAN_FLAK) > have(true);
+    let better_extractors = player.units().filter(|u| u.def().extraction() > seen().base && !u.def().mobile()).count() as u32;
+    if !flak && have(false) >= (1 + better_extractors / DAN_GUNS_PER.max(1)).min(DAN_GUNS) {
+        return false;
+    }
+    for kind in builder.def().builds() {
+        let def = Def::of_kind(kind);
+        if def.mobile() || def.needs_water() || !affordable(def) || !better(kind) {
+            continue;
+        }
+        let rating = match def.anti_air() {
+            Some((_, _, power)) if flak => worth(def, power),
+            None if !flak && super::guard::is_gun(def) && def.steady_range() <= DAN_GUN_REACH => worth(def, def.steady_firepower()),
+            _ => continue,
+        };
+        if rating > 0.0 && best.is_none_or(|(_, b)| rating > b) {
+            best = Some((kind, rating));
+        }
+    }
+    let Some((kind, _)) = best else { return false };
+    let def = Def::of_kind(kind);
+    // It takes much energy to build: where little comes in, more of that first.
+    let need = def.energy_cost() / builder.def().seconds_to_build(def).max(1.0);
+    if player.energy() < 0.5 * player.energy_capacity() && player.energy_income() - player.energy_usage() < 0.5 * need {
+        memory.tier.energy_wanted = true;
+        return false;
+    }
+    let around = if flak { world.home } else { side_of_enemy(slot, world, have(false)) };
+    build_near(builder, kind, around, Want::OtherTower, player, memory, now)
+}
+
+/// The side of the base towards one of the enemies whose buildings the player knows of: the nearest for the first gun, the next
+/// nearest for the second, and so on round.
+fn side_of_enemy(slot: u32, world: &World, turn: u32) -> Cell {
+    let nearest = |of: u32| sight::enemy(slot).filter(|k| !k.def.mobile() && k.unit.owner() == of).map(|k| (distance(k.cell, world.home), k.cell)).min_by_key(|&(d, _)| d);
+    let mut sides: [Option<(i32, Cell)>; 10] = core::array::from_fn(|s| nearest(s as u32));
+    sides.sort_unstable_by_key(|side| side.map_or(i32::MAX, |(d, _)| d));
+    let count = sides.iter().flatten().count().max(1);
+    let towards = sides[turn as usize % count].map(|(_, at)| at).unwrap_or(world.front);
+    let far = distance(towards, world.home).max(1);
+    let out = DAN_GUN_OUT.min(far / 2);
+    Cell { x: world.home.x + (towards.x - world.home.x) * out / far, y: world.home.y + (towards.y - world.home.y) * out / far }
 }
 
 /// Carries on with the deposit in hand: the old extractor is reclaimed, the better one built where it stood, and
