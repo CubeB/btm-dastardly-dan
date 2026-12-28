@@ -90,6 +90,16 @@ pub fn look(slot: u32, memory: &mut Memory) {
     memory.prey = choose(slot, memory.prey.wrapping_sub(1)).map_or(0, |p| p + 1);
     // SAFETY: as `pass`.
     unsafe { PASS.prey = memory.prey.wrapping_sub(1) }
+    let leads = memory.prey != 0 && standing(Player::of_slot(slot)) > BETTER * standing(Player::of_slot(memory.prey - 1));
+    keep::tell(slot, 0, memory.prey as u8);
+    keep::tell(slot, 2, leads as u8);
+}
+
+/// His army sets out.
+pub fn leaves(slot: u32) {
+    if pass().on {
+        keep::tell(slot, 1, keep::told(slot, 1).wrapping_add(1));
+    }
 }
 
 /// The enemy that does best, `now` being the one that did: that one, while no other is clearly better.

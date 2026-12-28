@@ -185,6 +185,18 @@ pub fn dan() -> Dan {
     unsafe { read_unaligned((AT + DAN_AT as u32) as *const Dan) }
 }
 
+/// Tells the scripts of a player that Dan plays (`mod/talk.lua`), three bytes behind `Dan`: whom he goes for, as the player's
+/// number + 1, how many waves he has sent out, and whether he does best himself.
+pub fn tell(slot: u32, what: u32, value: u8) {
+    write(DAN_AT as u32 + 4 + 3 * slot + what, &value, 1);
+}
+
+/// One of the bytes that `tell` wrote.
+pub fn told(slot: u32, what: u32) -> u8 {
+    // SAFETY: inside the store.
+    unsafe { read_unaligned((AT + DAN_AT as u32 + 4 + 3 * slot + what) as *const u8) }
+}
+
 pub const AREAS: Table<u8> = Table::new(AREAS_AT, BLOCKS);
 pub const SEAS: Table<u16> = Table::new(SEAS_AT, BLOCKS);
 pub const WAYS: Table<u8> = Table::new(WAYS_AT, BLOCKS / 2);

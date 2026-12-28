@@ -3,7 +3,7 @@
 
     python3 pack.py FOLDER     build.sh runs it; the manifest is mod/mod.json, and another folder gets a copy
                                mod-0.5, the edition for btm 0.4 and 0.5, has its own manifest and README.md, and gets the scripts and
-                               models of mod
+                               models of mod, but for the chat's, which needs a later btm
 """
 import hashlib
 import json
@@ -89,7 +89,7 @@ def main():
         source = folder / "mod.json"
         for path in (HERE / "mod").rglob("*"):
             to = folder / path.relative_to(HERE / "mod")
-            if path.is_file() and path.name not in ("mod.json", "README.md", MODULE):
+            if path.is_file() and path.name not in ("mod.json", "README.md", MODULE, "talk.lua", "chat.lua"):
                 to.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(path, to)
     manifest = folder / "mod.json"

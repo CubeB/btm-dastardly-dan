@@ -792,6 +792,7 @@ pub fn pass(slot: u32, memory: &mut Memory, world: &World, now: u32) {
     }
     if leaves {
         wave::event(wave::LEFT, 0);
+        dan::leaves(slot);
         memory.attacking = true;
         memory.regroup = false;
         memory.fought = me.fought();

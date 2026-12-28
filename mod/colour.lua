@@ -6,7 +6,8 @@ local PURPLE = {74, 20, 112}  -- red, green and blue
 
 local done = false
 
-Client.on("frame", function()
+-- Once a frame. A mod has one callback for that: chat.lua, which comes after this, puts its own there and calls this one from it.
+function Colour()
   if done then return end
   local bits = string.unpack("<I4", Store.read(PLACE, 4))
   if bits & KNOWN == 0 then return end
@@ -14,4 +15,6 @@ Client.on("frame", function()
     if bits & 1 << player ~= 0 then Draw.playerColor(player, table.unpack(PURPLE)) end
   end
   done = true
-end)
+end
+
+Client.on("frame", Colour)
