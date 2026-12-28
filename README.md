@@ -9,7 +9,7 @@ There are two editions. `mod-0.5` stays as it is, built from commit b438e01, and
 | Folder | Version | For | Who he plays |
 | --- | --- | --- | --- |
 | `mod-0.5` | 1.0.1 | btm 0.4.0 to 0.5.2 | the computer player that the setting `dan` names; AI Plus, which is in the mod, plays the others |
-| `mod` | 2.2 | btm 0.5.3 and later | those that the match gives him; it goes with AI Plus 2 in one match |
+| `mod` | 2.3 | a btm with the keys `player` and `color` in a mod's `computers`, in no release yet | those that the match gives him; it goes with AI Plus 2 in one match |
 
 He is a second personality of [AI Plus](https://github.com/CubeB/btm-ai), and this repository starts from it, at its commit a0cdfed: how
 that plays, how it is built and how it is measured is in [AI-PLUS.md](AI-PLUS.md).

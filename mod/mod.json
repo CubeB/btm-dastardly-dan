@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "Dastardly Dan",
-  "version": "2.2",
+  "version": "2.3",
   "description": "A computer player with a personality. Dastardly Dan plays in dark purple, his commander wears a crooked top hat, and he turtles behind towers, moves up to the second tier and goes for whoever is doing best. Hit his commander and the hat flies off to shoot back.",
   "readme": "README.md",
   "requires": {"hooks": 1, "layout": 1, "lua": 1, "client_lua": 1},
@@ -57,10 +57,10 @@
     {"hook": "MatchEnded", "part": "talk.lua"}
   ],
   "computers": [
-    {"name": "easy", "title": "Dastardly Dan (Easy)"},
-    {"name": "normal", "title": "Dastardly Dan (Normal)"},
-    {"name": "fair", "title": "Dastardly Dan (Fair)"},
-    {"name": "hard", "title": "Dastardly Dan (Hard)"}
+    {"name": "easy", "title": "Dastardly Dan (Easy)", "player": "Dan", "color": "4A1470"},
+    {"name": "normal", "title": "Dastardly Dan (Normal)", "player": "Dan", "color": "4A1470"},
+    {"name": "fair", "title": "Dastardly Dan (Fair)", "player": "Dan", "color": "4A1470"},
+    {"name": "hard", "title": "Dastardly Dan (Hard)", "player": "Dan", "color": "4A1470"}
   ],
   "sends": [2, 192, 288, 289, 352, 353, 96, 99, 356, 357, 363, 391, 392, 395],
   "store": 187136
