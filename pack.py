@@ -110,6 +110,14 @@ def main():
         sys.exit("mod.json has no digest for every part, or no single list of imports")
     if data_size(module) > DATA:
         sys.exit(f"the module's data takes {data_size(module)} bytes of the {DATA} it may")
+    if os.environ.get("KNOB_LOG_ALL", "0") != "0" and '"log_frame"' not in text:  # the match log's hooks, in a test build, as AI Plus has them
+        extra = [{"hook": "GameFrame", "part": MODULE, "export": "log_frame", "filter": {"subjects": list(range(1, 30, 3))}}]
+        extra += [{"hook": h, "part": MODULE, "export": e} for h, e in (
+            ("UnitCreated", "log_unit_created"), ("UnitFinished", "log_unit_finished"), ("UnitDestroyed", "log_unit_destroyed"),
+            ("PlayerDefeated", "log_player_defeated"), ("MatchEnded", "log_match_ended"))]
+        text, hooks = re.subn(r'"hooks": \[', lambda m: m[0] + "".join("\n    " + json.dumps(e) + "," for e in extra), text, count=1)
+        if hooks != 1:
+            sys.exit("mod.json has no hooks")
     json.loads(text)
     manifest.write_text(text, encoding="utf-8", newline="\n")
     print(f"{folder / MODULE}: {len(module)} bytes, {data_size(module)} of data")
