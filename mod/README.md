@@ -18,6 +18,7 @@ A computer player with a personality. Whatever side he plays, he is dark purple,
   lost the next has to be clearly stronger. His tanks no longer drive into your towers by themselves.
 - **He raids.** After the first minutes a party of three or more goes for whatever nobody guards, and what is left of it comes home.
 - **He scouts.** He knows only what his units and radar have seen, at every level.
+- **He rolls.** With Factory Roulette 0.10.2 to 0.12.1 in the match he plays by its rules, and builds only what is in his slots.
 - **He goes up to the second tier** once his base is defended.
 - **He takes what lies about.** His builders take houses, cars and wrecks apart for their metal. Where there are few deposits he lives on that.
 - **He makes do with the land he has.** When it is full he builds closer together, clears trees, and puts tidal generators, metal makers
