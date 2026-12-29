@@ -5,8 +5,8 @@
                                       each with knobs if wanted: .+OPENING_ENERGY=4,ENERGY_LEAD=2
     options: --maps "A;B" --ticks N --jobs N --level L --seeds 1,2 --keep NAME
 
-Each map is played head to head, NEW in both seats and as ARM and CORE. Both are built with
-LOG_ALL (the match log, in the builds that have it), and without DEBUG, whose data has no room; the referee and the meter count the rest. A difference marked `~`
+Each map is played head to head, NEW in both seats and as ARM and CORE. Dan's builds have no
+match log (with it his stack has too little room and writes over his data); the referee and the meter count everything. A difference marked `~`
 is within two standard errors of the matches' differences: it means nothing.
 
 It needs what arena.py needs: BTM (a checkout with the match runner built) and TA_GAME.
@@ -32,6 +32,7 @@ OUT = os.path.join(arena.RESULTS, "quick")
 T2 = {side + name for side in ("ARM", "COR") for name in ("ALAB", "AVP", "AAP")}
 SCOUTS = {"ARMFAV", "CORFAV", "ARMPEEP", "CORFINK"}
 EVERY = 300
+BUILDERS, EXTRACTORS = re.compile(r"^(ARM|COR)(A?C[KVAS]|CSA|ACSUB)$"), re.compile(r"(MEX|MOHO|UWMME)$")
 
 REPORT = re.compile(r"Referee: tick \d+: report tick (\d+) player (\d+) units (\d+) armed (\d+) metal (\S+) \S+ energy (\S+) \S+ made_metal (\d+) made_energy \d+ kills (\d+) losses (\d+)(?: wasted (\d+) (\d+))?")
 HAS = re.compile(r"Referee: tick \d+: report tick (\d+) player (\d+) has (.*)")
@@ -61,7 +62,7 @@ def build(what):
         tar = subprocess.run(["git", "archive", ref], cwd=ROOT, capture_output=True, check=True).stdout
         subprocess.run(["tar", "-x"], cwd=source, input=tar, check=True)
     for seat in (0, 1):
-        env = dict(os.environ, KNOB_PLAYERS=str(1 << seat), KNOB_LOG_ALL="1", CARGO_BUILD_JOBS="4", **{f"KNOB_{k}": v for k, v in knobs.items()})
+        env = dict(os.environ, KNOB_PLAYERS=str(1 << seat), CARGO_BUILD_JOBS="4", **{f"KNOB_{k}": v for k, v in knobs.items()})
         # The module goes beside a copy of the mod's other files, which pack.py takes the digests of. No old module stays, so a failed build shows.
         shutil.rmtree(os.path.join(built, str(seat)), ignore_errors=True)
         shutil.copytree(os.path.join(source, "mod"), os.path.join(built, str(seat)), ignore=shutil.ignore_patterns("*.wasm"))
@@ -176,15 +177,16 @@ def read(path, seat, ticks):
             "both coms die": float(len(deaths) == 2 and abs(deaths[0] - deaths[1]) < 150),
             "stack, bytes": stack[slot] or None,
         }
+        for minute in (5, 8, 11, 14, 18):  # by the referee, so that a build without the match log has them too
+            t = next((t for t in sorted(has[slot]) if t >= 1800 * minute), None)
+            count = lambda names: None if t is None else sum(n for name, n in has[slot][t].items() if names.search(name))
+            row[f"builders at {minute}"], row[f"extractors at {minute}"], row[f"armed at {minute}"] = count(BUILDERS), count(EXTRACTORS), r[t][1] if t in r else None
         k = log[slot]
         if k.get("eco") or k.get("know"):
             seen = [t for t, v in k.get("know", []) if int(v.get("bld", 0)) + int(v.get("ex", 0)) + int(v.get("com", 0)) > 0]
             ends = [v for _, v in k.get("waveend", [])]
             part = lambda v, key: int(v.get(key, "0").split("/")[-1])
-            at = lambda minute, *keys: next((sum(int(v.get(key, 0)) for key in keys) for t, v in k.get("units", []) if t >= 1800 * minute), None)
             acts = [v for _, v in k.get("act", [])]
-            for minute in (5, 8, 10, 15, 20):
-                row[f"builders at {minute}"], row[f"extractors at {minute}"], row[f"army metal at {minute}"] = at(minute, "con", "acon"), at(minute, "ex", "moho"), at(minute, "val")
             row.update({
                 "mobile units built": sum(int(v.get("built", "0/0").split("/")[0]) for v in acts),
                 "own metal lost": sum(part(v, "lost") for v in acts),
