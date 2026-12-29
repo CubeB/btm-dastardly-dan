@@ -229,7 +229,8 @@ impl Threats {
 
     /// Whether the commander may walk to an enemy at `to` (whole world units) to fire at it from `range`: it is not
     /// hurt, and no tower reaches the place it would stop at, nor is the danger there too great.
-    pub fn may_walk(&self, commander: Unit, to: [i32; 2], range: i32) -> bool {
+    /// `ticks`: how long he is to last there, where that is not what this file asks everywhere.
+    pub fn may_walk(&self, commander: Unit, to: [i32; 2], range: i32, ticks: Option<f32>) -> bool {
         if !HUNT_SAFE {
             return true;
         }
@@ -242,7 +243,8 @@ impl Threats {
         let length = crate::army::sqrt(dx * dx + dz * dz).max(1.0);
         let walk = (length - range as f32).max(0.0) / length;
         let stop = Cell { x: (x + dx * walk) as i32 >> 4, y: (z + dz * walk) as i32 >> 4 };
-        !self.towered(stop) && !self.deadly(self.fire(stop, 0))
+        let fire = self.fire(stop, 0);
+        !self.towered(stop) && !ticks.map_or(self.deadly(fire), |ticks| fire * ticks >= self.health)
     }
 }
 
@@ -300,7 +302,14 @@ pub fn crew(player: Player, memory: &mut super::Memory, world: &World, now: u32)
             continue;
         }
         if let Some(threats) = danger_at(unit, world.home) {
-            memory.avoid(unit, world.home, now);
+            let tower = tower_in_hand(unit);
+            if tower.is_some_and(|t| stands_first(unit, t, &threats)) {
+                continue;
+            }
+            // (Not a gun tower that is begun: it is gone back to as soon as the enemy is, `left_tower`.)
+            if tower.is_none() {
+                memory.avoid(unit, world.home, now);
+            }
             game::order_move(unit, crate::army::world_pos(refuge(unit, &threats, player, world)));
         } else {
             stop(unit, world.home);
@@ -362,6 +371,45 @@ pub fn left_extractor(builder: Unit, player: Player, memory: &super::Memory) -> 
     };
     let found = player.units().filter(left).min_by_key(|u| distance(from, u.cell()))?;
     let threats = Threats::sites(builder, from, far, memory.anchor);
+    (!threats.bars(found.cell()) && !threats.across(from, found.cell())).then_some(found)
+}
+
+/// Whether a unit is a gun tower that is being built, or was begun and left.
+fn begun_tower(unit: Unit) -> bool {
+    let def = unit.def();
+    unit.unfinished() && !def.mobile() && def.armed() && !def.is_builder() && !def.needs_water()
+}
+
+/// The gun tower a builder is at work on.
+fn tower_in_hand(builder: Unit) -> Option<Unit> {
+    let order = builder.order().filter(|o| o.kind() == game::ORDER_BUILD || o.kind() == game::ORDER_HELP)?;
+    order.target().filter(|&t| begun_tower(t))
+}
+
+/// Whether a builder in danger finishes a gun tower all the same (`TOWER_STAYS`: how many times the time that takes it must be able to
+/// last). A lone scout car drove the builder from each of his first two towers when they were 71 and 86 per cent done, and what is left
+/// like that is gone in a minute.
+const TOWER_STAYS: f32 = knob!("DAN_TOWER_STAYS", 1.5);
+
+fn stands_first(builder: Unit, tower: Unit, threats: &Threats) -> bool {
+    let takes = 30.0 * tower.build_left() * builder.def().seconds_to_build(tower.def());
+    TOWER_STAYS > 0.0 && threats.fire(builder.cell(), 0) * takes * TOWER_STAYS < builder.health() as f32
+}
+
+/// The gun tower near the base that was begun and left, for a builder to finish before it begins anything: the one most nearly done.
+/// (`DAN_TOWER_BACK`: how far a builder comes for it, in cells. 0: none does.)
+const TOWER_BACK: i32 = knob!("DAN_TOWER_BACK", 48) as i32;
+
+pub fn left_tower(builder: Unit, player: Player, memory: &super::Memory, home: Cell) -> Option<Unit> {
+    let from = builder.cell();
+    let near = |u: &Unit| distance(u.cell(), home) <= super::guard::BASE_OUT + BASE && distance(u.cell(), from) <= TOWER_BACK;
+    if TOWER_BACK == 0 || !crate::dan::on() || builder.def().needs_water() {
+        return None;
+    }
+    let left = |t: &Unit| begun_tower(*t) && near(t) && t.build_left() < 1.0 && terrain::joined(from, t.cell()) && !memory.barred(t.cell(), builder.kind());
+    let nobody = |t: &Unit| !player.units().any(|b| b.def().is_builder() && b.def().mobile() && b.order().and_then(|o| o.target()) == Some(*t));
+    let found = player.units().filter(left).filter(nobody).min_by(|a, b| a.build_left().total_cmp(&b.build_left()))?;
+    let threats = Threats::sites(builder, from, TOWER_BACK, memory.anchor);
     (!threats.bars(found.cell()) && !threats.across(from, found.cell())).then_some(found)
 }
 

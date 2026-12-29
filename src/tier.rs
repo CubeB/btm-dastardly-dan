@@ -234,7 +234,7 @@ pub fn advanced(def: Def) -> bool {
     on() && def.mobile() && extractor_of(def).is_some_and(|(_, rate)| rate > seen().base)
 }
 
-/// The advanced constructor a building makes: the cheapest that does not fly.
+/// The advanced constructor a building makes: the cheapest that does not fly, or on an island the cheapest that does.
 fn makes_advanced(def: Def) -> Option<u32> {
     if def.mobile() {
         return None;
@@ -242,7 +242,7 @@ fn makes_advanced(def: Def) -> Option<u32> {
     let mut best: Option<(u32, f32)> = None;
     for kind in def.builds() {
         let made = Def::of_kind(kind);
-        if !made.flies() && advanced(made) && best.is_none_or(|(_, cost)| made.metal_cost() < cost) {
+        if made.flies() == super::sea::isle() && advanced(made) && best.is_none_or(|(_, cost)| made.metal_cost() < cost) {
             best = Some((kind, made.metal_cost()));
         }
     }
@@ -366,11 +366,12 @@ pub fn no_deposit(builder: Unit, memory: &mut super::Memory, now: u32) {
     }
 }
 
-/// Whether the first tier is running and the player is left alone: the time to begin the second.
+/// Whether the first tier is running and the player is left alone: the time to begin the second. (On an island the fighting units
+/// are ships and bombers, which come and go, and are not asked for.)
 fn ready(memory: &super::Memory, c: &Census, world: &World, now: u32) -> bool {
     let no_deposit = memory.tier.no_deposit.is_some_and(|tick| now.wrapping_sub(tick) < NO_DEPOSIT_TICKS);
     let enough = (c.extractors >= dan::or(DAN_EXTRACTORS, EXTRACTORS) || no_deposit) && memory.tier.income >= dan::or(DAN_INCOME, INCOME);
-    let running = enough && c.factories > 0 && c.fighters >= dan::or(DAN_FIGHTERS, FIGHTERS) && (!dan::on() || c.towers >= DAN_TOWERS.min(crate::level::level().towers));
+    let running = enough && c.factories > 0 && (c.fighters >= dan::or(DAN_FIGHTERS, FIGHTERS) || super::sea::isle()) && (!dan::on() || c.towers >= DAN_TOWERS.min(crate::level::level().towers));
     running && seen().calm && world.chance >= AHEAD
 }
 

@@ -6,8 +6,8 @@ use crate::level::level;
 use crate::keep::FOES as TABLE;
 use crate::plan::danger;
 use crate::army::{self, World};
-use crate::game::{self, Def, Player, Shot, Unit};
-use crate::sight;
+use crate::game::{self, Cell, Def, Player, Shot, Unit};
+use crate::{dan, sight};
 
 /// Fighting units choose their targets (`focus`).
 pub const FOCUS: bool = crate::knob::knob!("FOCUS", 0) != 0.0;
@@ -16,6 +16,14 @@ pub const FOCUS_ARMED_ONLY: bool = crate::knob::knob!("FOCUS_ARMED_ONLY", 0) != 
 /// How far the commander walks to an enemy, and how fast the enemies it sees may be killing it then (`Level::dgun`).
 const HUNT: i32 = crate::knob::knob!("HUNT", 400) as i32;
 const HUNT_DANGER: f32 = crate::knob::knob!("HUNT_DANGER", 450);
+/// Dan's walks up to raiders in his base when he would last so many ticks under their fire, and every shot takes some of it off: three
+/// Flashes shot his plant down 15 cells from him, at full health, while he built a generator.
+pub const STAND: f32 = crate::knob::knob!("DAN_STAND", 350);
+
+fn stand(at: [i32; 2], home: Cell) -> Option<f32> {
+    let far = (at[0] / 16 - home.x).abs().max((at[1] / 16 - home.y).abs());
+    (dan::on() && far <= crate::plan::guard::BASE_OUT).then_some(STAND)
+}
 /// The commander walks to an enemy only within this many cells of its base, and an order to fire at an enemy that has
 /// left its reach is withdrawn (0: neither).
 const LEASH: i32 = crate::knob::knob!("LEASH", 30) as i32;
@@ -410,7 +418,7 @@ fn dgun(slot: u32, world: &World, f: &Field) {
         // Danger: nor is it walked after where that has become unsafe.
         let unsafe_walk = |t: Unit| {
             let walks = commander.special_target() == Some(t) && !within(at, place(t), range + MARGIN);
-            walks && !danger::around(commander, range + HUNT).may_walk(commander, place(t), range - SHORT as i32)
+            walks && !danger::around(commander, range + HUNT).may_walk(commander, place(t), range - SHORT as i32, stand(place(t), home))
         };
         if chased.is_some_and(|t| !sight::visible(t) || !within(at, place(t), range + if leashed { MARGIN } else { HUNT }) || unsafe_walk(t)) {
             game::order_move(commander, army::world_pos(home));
@@ -441,7 +449,7 @@ fn dgun(slot: u32, world: &World, f: &Field) {
             return None;
         }
         // At will, only armed enemies are fired at; a few of them are walked up to, a wave is not.
-        let reach = range + if level().dgun >= 3 && !leashed && threat * HUNT_DANGER < health { HUNT } else { MARGIN };
+        let reach = range + if level().dgun >= 3 && !leashed && threat * dan::or(STAND, HUNT_DANGER) < health { HUNT } else { MARGIN };
         let blast = f
             .foes()
             .filter(|foe| foe.commander)
@@ -452,7 +460,7 @@ fn dgun(slot: u32, world: &World, f: &Field) {
         let mut best: Option<(f32, Unit)> = None;
         // Danger: one out of reach is walked up to only where that is safe (`danger::Threats::may_walk`).
         let threats = danger::around(commander, reach);
-        let walk_to = |foe: &Foe| within(at, foe.pos, range + MARGIN) || threats.may_walk(commander, foe.pos, range - SHORT as i32);
+        let walk_to = |foe: &Foe| within(at, foe.pos, range + MARGIN) || threats.may_walk(commander, foe.pos, range - SHORT as i32, stand(foe.pos, home));
         let walk_to = &walk_to;
         let targets = |reach: i32| f.foes().filter(move |foe| !foe.commander && (level().dgun < 2 || foe.armed) && within(at, foe.pos, reach) && walk_to(foe));
         let fire_around = |foe: &Foe| -> f32 { f.foes().filter(|o| o.armed && within(o.pos, foe.pos, GROUP)).map(|o| o.firepower).sum() };

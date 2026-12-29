@@ -532,6 +532,16 @@ pub fn commanders(slot: u32) -> impl Iterator<Item = (Def, [i32; 2], bool)> {
     records.into_iter().flatten().chain(guessed.into_iter().flatten())
 }
 
+/// Where the enemies started.
+pub fn enemy_starts(slot: u32) -> impl Iterator<Item = Cell> {
+    enemies(slot).filter_map(|other| store().starts[other as usize])
+}
+
+/// Whether an enemy may walk to a place from where it started, if that is within so many cells.
+pub fn by_land(slot: u32, home: Cell, within: i32) -> bool {
+    enemy_starts(slot).any(|at| distance(home, at) <= within && terrain::joined(home, at))
+}
+
 /// The nearest start of an enemy that the player's army has not found empty; when all have been, they are looked at
 /// again.
 fn scout_point(slot: u32, home: Cell) -> Option<Cell> {

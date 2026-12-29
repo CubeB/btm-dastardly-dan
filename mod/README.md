@@ -11,6 +11,9 @@ A computer player with a personality. Whatever side he plays, he is dark purple,
 - **He likes odd units.** Each of his waves is made of another sort: climbers and units that stun, a swarm of quick ones, those that
   swim, those that shoot from far away. Walking bombs creep up on what is dear to you, and units that can raise the dead do it with the
   wrecks round his base.
+- **He holds his ground early.** Where an enemy starts near him two gun towers go up in his first minutes, a tower that was begun gets
+  finished, and his commander comes home to fight a small raid himself.
+- **On an island he goes to sea.** A shipyard comes early, and construction ships and aircraft claim the deposits under and across the water.
 - **He attacks together.** A wave waits until its units are there before it goes in, nobody follows it one by one, and where a wave was
   lost the next has to be clearly stronger. His tanks no longer drive into your towers by themselves.
 - **He raids.** After the first minutes a party of three or more goes for whatever nobody guards, and what is left of it comes home.

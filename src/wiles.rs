@@ -152,7 +152,8 @@ pub fn fancy(player: Player, def: Def) -> f32 {
     if !dan::on() {
         return 1.0;
     }
-    let quick = def.speed() >= 2.0 && def.metal_cost() <= 200.0;
+    // (Not the scout cars: ten of them were half his army, and killed nothing.)
+    let quick = def.speed() >= 2.0 && def.metal_cost() <= 200.0 && def.metal_cost() >= knob!("DAN_QUICK_LEAST", 60);
     let climbs = def.max_slope() >= 40;
     let swims = def.max_water_depth() >= 100;
     let far = def.steady_range() >= 600;

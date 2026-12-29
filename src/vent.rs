@@ -17,6 +17,10 @@ use crate::sight;
 /// plant costs 9,568 energy and 520 metal: 80 energy and 4.3 metal a second at 120.
 const VENT_SECONDS: f32 = knob!("VENT_SECONDS", 120);
 const ON: bool = VENT_SECONDS > 0.0;
+/// What Dan has before his first: so many extractors and gun towers, and with his energy store full so much of the metal store.
+const DAN_MINES: u32 = knob!("DAN_VENT_MINES", 6) as u32;
+const DAN_TOWERS: u32 = knob!("DAN_VENT_TOWERS", 3) as u32;
+const DAN_METAL: f32 = knob!("DAN_VENT_METAL", 0.4);
 /// What an energy building's energy cost and its build time add to its metal cost in its rating (0 and 0: metal
 /// alone). A solar collector then costs 11.6 for each energy a second it gives, and wind beats it from an average of
 /// about 9.4 rather than 7.2.
@@ -53,6 +57,18 @@ pub fn wanted(player: Player, memory: &super::Memory, now: u32) -> bool {
         return false;
     }
     let full = player.energy() >= FULL * player.energy_capacity();
+    // Dan: a plant takes the metal of three gun towers. It waits for those and for the extractors, and while energy is not what
+    // is short.
+    if crate::dan::on() {
+        let (mut mines, mut towers) = (0, 0);
+        for def in player.units().filter(|u| !u.def().mobile() && !u.unfinished()).map(|u| u.def()) {
+            mines += def.extracts_metal() as u32;
+            towers += (def.armed() && !def.is_builder()) as u32;
+        }
+        if mines < DAN_MINES || towers < DAN_TOWERS || (full && player.metal() < DAN_METAL * player.metal_capacity()) {
+            return false;
+        }
+    }
     let mut factory = false;
     for unit in player.units() {
         let def = unit.def();
