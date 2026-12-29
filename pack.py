@@ -7,6 +7,7 @@
 """
 import hashlib
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -65,7 +66,7 @@ def imports(module):
 
 
 # The most of the window that the module's data may take (`DATA` in src/keep.rs): the rest is its stack.
-DATA = 14592
+DATA = 17408 if os.environ.get("KNOB_LOG_ALL", "0") != "0" else 14592  # more in a test build with the match log
 
 
 def data_size(module):

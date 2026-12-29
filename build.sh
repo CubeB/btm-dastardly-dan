@@ -23,6 +23,8 @@ esac
 LOG=
 if [ "${KNOB_DEBUG:-0}" != 0 ] || [ "${KNOB_AUDIT:-0}" != 0 ]; then LOG="--features log"; fi
 if [ "$OUT" = mod-0.5 ]; then LOG="$LOG --features settings"; fi
+# The match log is in AI Plus's builds; one of Dan's has it for a test (`quick.py`).
+if [ "${KNOB_LOG_ALL:-0}" != 0 ]; then LOG="$LOG --features matchlog"; fi
 # shellcheck disable=SC2086
 cargo rustc --release --locked --target wasm32-unknown-unknown $LOG -- -C linker="$LINKER" -C relocation-model=pic -C target-cpu=mvp \
   -C target-feature=+sign-ext,-bulk-memory,-nontrapping-fptoint,-multivalue,-reference-types
