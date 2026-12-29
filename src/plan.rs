@@ -532,7 +532,7 @@ fn census(player: Player, memory: &mut Memory, now: u32) -> Census {
         c.built += !unit.unfinished() as u32;
         if def.is_builder() {
             c.factories += 1;
-            c.yards += (CREW_FACTORY && def.builds().map(Def::of_kind).any(|d| is_constructor(d) && !d.flies() && !tier::advanced(d))) as u32;
+            c.yards += (CREW_FACTORY && def.builds().map(Def::of_kind).any(|d| is_constructor(d) && !d.flies() && !d.needs_water() && !tier::advanced(d))) as u32;
             if !unit.unfinished() && unit.idle() {
                 c.idle_factories.add(unit);
             }
