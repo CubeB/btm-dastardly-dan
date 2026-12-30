@@ -453,6 +453,8 @@ struct Census {
     unfinished: Some8,
     /// Work: buildings that are finished, of every kind.
     built: u32,
+    /// The factories that make a constructor on land (`CREW_FACTORY`).
+    yards: u32,
 }
 
 fn census(player: Player, memory: &mut Memory, now: u32) -> Census {
@@ -473,6 +475,7 @@ fn census(player: Player, memory: &mut Memory, now: u32) -> Census {
         makers: Some8::NONE,
         unfinished: Some8::NONE,
         built: 0,
+        yards: 0,
     };
     let table = &crate::keep::OWNED;
     table.fill(0);
@@ -529,6 +532,7 @@ fn census(player: Player, memory: &mut Memory, now: u32) -> Census {
         c.built += !unit.unfinished() as u32;
         if def.is_builder() {
             c.factories += 1;
+            c.yards += (CREW_FACTORY && def.builds().map(Def::of_kind).any(|d| is_constructor(d) && !d.flies() && !d.needs_water() && !tier::advanced(d))) as u32;
             if !unit.unfinished() && unit.idle() {
                 c.idle_factories.add(unit);
             }
@@ -654,6 +658,8 @@ const ENERGY_MARGIN: f32 = knob!("ENERGY_MARGIN", 1.25);
 /// builders, which otherwise take all of it first.
 const PRODUCE_GATE: bool = knob!("PRODUCE_GATE", 1) != 0.0;
 const TOWER_BY_WORTH: bool = knob!("TOWER_BY_WORTH", 0) != 0.0;
+/// Whether a factory that makes constructors on land is built again when the player has factories but none of those.
+const CREW_FACTORY: bool = knob!("CREW_FACTORY", 1) != 0.0;
 /// The metal a second that one factory is taken to use: with more coming in for each factory, another is built (0: no
 /// such rule).
 const FACTORY_INCOME: f32 = knob!("FACTORY_INCOME", 0);
@@ -715,6 +721,10 @@ fn wants(player: Player, c: &Census, memory: &Memory, now: u32) -> [Option<Want>
         add(Want::Extractor);
     }
     if factories == 0 {
+        add(Want::Factory);
+    }
+    // With only an aircraft plant or an advanced factory left no builder is ever replaced, and the army stops too.
+    if CREW_FACTORY && c.factories > 0 && c.yards == 0 && !sea::isle() && memory.pending(Want::Factory, now) == 0 {
         add(Want::Factory);
     }
     // Scrap: with metal to be had for the taking, energy is what holds the building up.
