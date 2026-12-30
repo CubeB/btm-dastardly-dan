@@ -9,7 +9,7 @@ There are two editions. `mod-0.5` stays as it is, built from commit b438e01, and
 | Folder | Version | For | Who he plays |
 | --- | --- | --- | --- |
 | `mod-0.5` | 1.0.1 | btm 0.4.0 to 0.5.2 | the computer player that the setting `dan` names; AI Plus, which is in the mod, plays the others |
-| `mod` | 2.5 | btm 0.5.4 and later | those that the match gives him; it goes with AI Plus 2 in one match |
+| `mod` | 2.7 | btm 0.5.4 and later | those that the match gives him; it goes with AI Plus 2 in one match |
 
 He is a second personality of [AI Plus](https://github.com/CubeB/btm-ai), and this repository starts from it, at its commit a0cdfed: how
 that plays, how it is built and how it is measured is in [AI-PLUS.md](AI-PLUS.md).
@@ -34,6 +34,20 @@ Build `mod` with `BTM=PATH sh build.sh` (see AI-PLUS.md), and play them with
     btm-playtest --game DIR --mod-dir mod-0.5
     btm-playtest --game DIR --mod-dir mod-0.5 --mod-setting "1:dan=Player 3" --mod-setting "1:others=The game's own"
     btm-playtest --game DIR --mod-dir mod --scenario FILE      # with a line `player1.computer 1 hard` in FILE
+
+## Since 2.6: after a match with three people (2.7)
+
+From the log of a person's match on Starfish Isle, in which he made 29 mobile units in 26 minutes and spent the last nine with an aircraft plant
+as his only factory.
+
+- **A vehicle plant again** (`src/plan.rs`, `CREW_FACTORY`): another factory is wanted when none that he has makes a builder on land. In 16
+  matches of 30 minutes with raiders it gave him one back in three where 2.6 stayed without; in four others neither did. It moves no average.
+- **Rolling has a budget** with Factory Roulette (`src/roulette.rs`, `ROULETTE_BUDGET`), as in AI Plus 2.6. Against 2.6 with 0.12.1, 20 minutes: a lead of
+  0.58 with raiders (16 matches, within noise; 24 armed units at the end for 18) and 0.51 without (12).
+
+What did not help him against raiders, and is off or gone: five builders (no more extractors, and a third fewer armed units); a later second tier; one
+early builder in place of two (one armed unit more at five minutes, none from eight on); more towers, and guns by lost extractors; more units on guard;
+larger waves; no aircraft; and going out to meet raiders far from his base, which was worse.
 
 ## Since 2.4: the first minutes, and islands (2.5)
 
